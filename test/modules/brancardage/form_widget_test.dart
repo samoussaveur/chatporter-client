@@ -61,7 +61,7 @@ void main() {
     );
     final timing = find.widgetWithText(
       DropdownButtonFormField<String>,
-      'Type de demande *',
+      'Délai *',
     );
     await tester.ensureVisible(timing);
     await tester.tap(timing);

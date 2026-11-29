@@ -33,6 +33,18 @@ const _reasons = {
   'impossibilite': 'Impossibilité',
 };
 
+String _requestTitle(Map<String, dynamic> data) {
+  final patient = "${data['last_name'] ?? ''} ${data['first_name'] ?? ''}"
+      .trim();
+  final type = TransportRequestType.values
+      .where((type) => type.code == data['request_type'])
+      .firstOrNull;
+  return [
+    if (type != null) type.label,
+    if (patient.isNotEmpty) patient,
+  ].join(' · ');
+}
+
 class BrancardagePage extends StatefulWidget {
   const BrancardagePage({super.key, required this.onReturnToMessaging});
   final VoidCallback onReturnToMessaging;
@@ -342,8 +354,24 @@ class _BrancardagePageState extends State<BrancardagePage> {
   }
 
   Future<void> _create() async {
+    final type = await showDialog<TransportRequestType>(
+      context: context,
+      builder: (context) => SimpleDialog(
+        title: const Text('Type de demande'),
+        children: [
+          for (final type in TransportRequestType.values)
+            SimpleDialogOption(
+              onPressed: () => Navigator.pop(context, type),
+              child: Text(type.label),
+            ),
+        ],
+      ),
+    );
+    if (!mounted || type == null || _api == null) return;
     final result = await Navigator.of(context).push<Map<String, dynamic>>(
-      MaterialPageRoute(builder: (_) => CreateTransportRequest(api: _api!)),
+      MaterialPageRoute(
+        builder: (_) => CreateTransportRequest(api: _api!, requestType: type),
+      ),
     );
     if (result != null && mounted) {
       setState(() {
@@ -398,7 +426,7 @@ class _BrancardagePageState extends State<BrancardagePage> {
                       color: _colors[r['assignment']['status']],
                     ),
                     title: Text(
-                      '${r['reference'] ?? r['id']} · ${d['last_name']} ${d['first_name']}',
+                      '${r['reference'] ?? r['id']} · ${_requestTitle(d)}',
                     ),
                     subtitle: Text(
                       '${d['origin']} → ${d['destination'].toString().isEmpty ? 'Destination à préciser' : d['destination']}\n${r['assignee_name'] ?? 'Sans affectation'}',
@@ -439,7 +467,10 @@ class _BrancardagePageState extends State<BrancardagePage> {
   Future<void> _deleteRequest() async {
     final id = _selected;
     final request = _detail;
-    if (_busy || id == null || request == null || _me?['role'] != 'admin') {
+    if (_busy ||
+        id == null ||
+        request == null ||
+        !const ['admin', 'regulateur'].contains(_me?['role'])) {
       return;
     }
     final generation = _generation;
@@ -508,7 +539,7 @@ class _BrancardagePageState extends State<BrancardagePage> {
         ),
         const SizedBox(height: 8),
         Text(
-          '${d['last_name']} ${d['first_name']}',
+          '${_requestTitle(d)}',
           style: Theme.of(context).textTheme.headlineSmall,
         ),
         Wrap(
@@ -525,8 +556,12 @@ class _BrancardagePageState extends State<BrancardagePage> {
         ),
         const SizedBox(height: 16),
         Text(
-          'Départ : ${d['origin']}\nDestination : ${d['destination'].toString().isEmpty ? 'À préciser' : d['destination']}\nSexe : ${d['sex']} • Mode : ${d['mode']}\nOxygène : ${d['oxygen'] == true ? 'Oui — ${d['oxygen_setting']}' : 'Non'}\nPerfusé : ${d['perfused'] == true ? 'Oui' : 'Non'}',
+          'Départ : ${d['origin']}\nDestination : ${d['destination'].toString().isEmpty ? 'À préciser' : d['destination']}',
         ),
+        if (d['request_type'] != 'specimen' && d['request_type'] != 'equipment')
+          Text(
+            'Sexe : ${d['sex']} • Mode : ${d['mode'] == 'a_determiner' ? 'À déterminer' : d['mode']}\nOxygène : ${d['oxygen'] == true ? 'Oui — ${d['oxygen_setting']}' : 'Non'}\nPerfusé : ${d['perfused'] == true ? 'Oui' : 'Non'}',
+          ),
         for (final entry in {
           'birth_date': 'Naissance',
           'used_name': 'Nom d’usage',
@@ -588,7 +623,7 @@ class _BrancardagePageState extends State<BrancardagePage> {
                 ),
             ],
           ),
-        if (_me?['role'] == 'admin')
+        if (const ['admin', 'regulateur'].contains(_me?['role']))
           Align(
             alignment: AlignmentDirectional.centerStart,
             child: OutlinedButton.icon(

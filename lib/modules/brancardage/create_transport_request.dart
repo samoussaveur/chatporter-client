@@ -4,8 +4,25 @@ import 'package:uuid/uuid.dart';
 import 'brancardage_api.dart';
 import 'transport_locations.dart';
 
+enum TransportRequestType {
+  patientTransfer('patient_transfer', 'Transfert inter-service', true),
+  specimen('specimen', 'Transport de prélèvement', false),
+  equipment('equipment', 'Transport de matériel médical', false),
+  transferAssistance('transfer_assistance', 'Aide au transfert', true);
+
+  const TransportRequestType(this.code, this.label, this.involvesPatient);
+  final String code;
+  final String label;
+  final bool involvesPatient;
+}
+
 class CreateTransportRequest extends StatefulWidget {
-  const CreateTransportRequest({super.key, required this.api});
+  const CreateTransportRequest({
+    super.key,
+    required this.api,
+    this.requestType = TransportRequestType.patientTransfer,
+  });
+  final TransportRequestType requestType;
   final BrancardageApi api;
   @override
   State<CreateTransportRequest> createState() => CreateTransportRequestState();
@@ -50,6 +67,7 @@ class CreateTransportRequestState extends State<CreateTransportRequest> {
   Map<String, dynamic> get _data => {
     for (final e in _fields.entries) e.key: e.value.text.trim(),
     'form_version': 2,
+    'request_type': widget.requestType.code,
     'timing': _timing,
     'appointment_date': _timing == 'scheduled'
         ? _fields['appointment_date']!.text.trim()
@@ -69,10 +87,10 @@ class CreateTransportRequestState extends State<CreateTransportRequest> {
             _fields['destination']!.text.trim()
         ? _destinationLocation
         : null,
-    'sex': _sex,
-    'mode': _mode,
-    'oxygen': _oxygen,
-    'perfused': _perfused,
+    'sex': _sex ?? '',
+    'mode': _mode ?? '',
+    'oxygen': _oxygen ?? false,
+    'perfused': _perfused ?? false,
   };
   Future<void> _submit() async {
     setState(() => _busy = true);
@@ -283,14 +301,35 @@ class CreateTransportRequestState extends State<CreateTransportRequest> {
                       ),
                     ),
                   ),
+                Text(widget.requestType.label),
+                const SizedBox(height: 16),
                 if (_recap) ...[
-                  Text(
-                    '${_data['last_name']} ${_data['first_name']}',
-                    style: Theme.of(context).textTheme.headlineSmall,
-                  ),
+                  if (widget.requestType.involvesPatient)
+                    Text(
+                      '${_data['last_name']} ${_data['first_name']}',
+                      style: Theme.of(context).textTheme.headlineSmall,
+                    ),
                   const SizedBox(height: 16),
                   Text(
-                    'Nom d’usage : ${_data['used_name']}\nNaissance : ${_data['birth_date']}\nIPP : ${_data['ipp']}\nINS : ${_data['ins']}\nSexe : $_sex\nHoraire : ${_timing == 'scheduled' ? '${_data['appointment_date']} à ${_data['appointment_time']} (à destination)' : 'Transport immédiat'}\nDépart : ${_data['origin']}\nDestination : ${_data['destination'].toString().isEmpty ? 'À préciser' : _data['destination']}\nMode : $_mode\nOxygène : ${_oxygen == true ? 'Oui — ${_data['oxygen_setting']}' : 'Non'}\nPerfusé : ${_perfused == true ? 'Oui' : 'Non'}\nÉquipement : ${_data['equipment']}\nProtocole : ${_data['protocol']}\nInformations : ${_data['notes']}\nPraticien responsable : ${_data['practitioner']}',
+                    [
+                      if (widget.requestType.involvesPatient) ...[
+                        'Nom d’usage : ${_data['used_name']}',
+                        'Naissance : ${_data['birth_date']}',
+                        'IPP : ${_data['ipp']}',
+                        'INS : ${_data['ins']}',
+                        'Sexe : $_sex',
+                        'Mode : ${_mode == 'a_determiner' ? 'À déterminer' : _mode}',
+                        'Oxygène : ${_oxygen == true ? _data['oxygen_setting'] : 'Non'}',
+                        'Perfusé : ${_perfused == true ? 'Oui' : 'Non'}',
+                        'Protocole : ${_data['protocol']}',
+                        'Praticien responsable : ${_data['practitioner']}',
+                      ],
+                      'Horaire : ${_timing == 'scheduled' ? "${_data['appointment_date']} à ${_data['appointment_time']} (à destination)" : 'Transport immédiat'}',
+                      'Départ : ${_data['origin']}',
+                      'Destination : ${_data['destination']}',
+                      'Équipement : ${_data['equipment']}',
+                      'Informations : ${_data['notes']}',
+                    ].join('\n'),
                   ),
                   const SizedBox(height: 24),
                   FilledButton(
@@ -313,27 +352,29 @@ class CreateTransportRequestState extends State<CreateTransportRequest> {
                     'Recette : utilisez uniquement des patients fictifs.',
                   ),
                   const SizedBox(height: 24),
-                  _section('1 · Patient'),
-                  _field('last_name', 'Nom de naissance *', required: true),
-                  _field('first_name', 'Prénom *', required: true),
-                  _field('used_name', 'Nom d’usage (facultatif)'),
-                  _field(
-                    'birth_date',
-                    'Date de naissance * — JJ/MM/AAAA',
-                    required: true,
-                  ),
-                  _choice('Sexe *', _sex, {
-                    'F': 'Féminin',
-                    'M': 'Masculin',
-                    'autre': 'Autre / non précisé',
-                  }, (v) => setState(() => _sex = v)),
-                  _field('ipp', 'IPP (facultatif)'),
-                  _field('ins', 'INS (facultatif)'),
-                  const Text(
-                    'INS issue du dossier patient ; aucune qualification effectuée ici.',
-                  ),
-                  _section('2 · Trajet et horaire'),
-                  _choice('Type de demande *', _timing, {
+                  if (widget.requestType.involvesPatient) ...[
+                    _section('Patient'),
+                    _field('last_name', 'Nom de naissance *', required: true),
+                    _field('first_name', 'Prénom *', required: true),
+                    _field('used_name', 'Nom d’usage (facultatif)'),
+                    _field(
+                      'birth_date',
+                      'Date de naissance * — JJ/MM/AAAA',
+                      required: true,
+                    ),
+                    _choice('Sexe *', _sex, {
+                      'F': 'Féminin',
+                      'M': 'Masculin',
+                      'autre': 'Autre / non précisé',
+                    }, (v) => setState(() => _sex = v)),
+                    _field('ipp', 'IPP (facultatif)'),
+                    _field('ins', 'INS (facultatif)'),
+                    const Text(
+                      'INS issue du dossier patient ; aucune qualification effectuée ici.',
+                    ),
+                  ],
+                  _section('Trajet et horaire'),
+                  _choice('Délai *', _timing, {
                     'immediate': 'Transport immédiat',
                     'scheduled': 'Rendez-vous programmé',
                   }, (v) => setState(() => _timing = v)),
@@ -353,45 +394,50 @@ class CreateTransportRequestState extends State<CreateTransportRequest> {
                   ],
                   _location('origin', 'Lieu de départ *'),
                   _location('destination', 'Destination *'),
-                  _choice('Mode de transport *', _mode, {
-                    'marche': 'Marche',
-                    'fauteuil': 'Fauteuil',
-                    'brancard': 'Brancard',
-                    'lit': 'Lit',
-                  }, (v) => setState(() => _mode = v)),
-                  _section('3 · Conditions de transport'),
-                  _choice(
-                    'Oxygène *',
-                    _oxygen,
-                    {true: 'Oui', false: 'Non'},
-                    (v) => setState(() {
-                      _oxygen = v;
-                    }),
-                  ),
-                  if (_oxygen == true)
-                    _field(
-                      'oxygen_setting',
-                      'Réglage prescrit avec son unité *',
-                      required: true,
+                  if (widget.requestType.involvesPatient) ...[
+                    _choice('Mode de transport *', _mode, {
+                      'marche': 'Marche',
+                      'fauteuil': 'Fauteuil',
+                      'a_determiner': 'À déterminer',
+                      'brancard': 'Brancard',
+                      'lit': 'Lit',
+                    }, (v) => setState(() => _mode = v)),
+                    _section('3 · Conditions de transport'),
+                    _choice(
+                      'Oxygène *',
+                      _oxygen,
+                      {true: 'Oui', false: 'Non'},
+                      (v) => setState(() {
+                        _oxygen = v;
+                      }),
                     ),
-                  _choice(
-                    'Patient perfusé *',
-                    _perfused,
-                    {true: 'Oui', false: 'Non'},
-                    (v) => setState(() => _perfused = v),
-                  ),
-                  _field(
-                    'protocol',
-                    'Protocole particulier (facultatif)',
-                    lines: 2,
-                  ),
+                    if (_oxygen == true)
+                      _field(
+                        'oxygen_setting',
+                        'Réglage prescrit avec son unité *',
+                        required: true,
+                      ),
+                    _choice(
+                      'Patient perfusé *',
+                      _perfused,
+                      {true: 'Oui', false: 'Non'},
+                      (v) => setState(() => _perfused = v),
+                    ),
+                    _field(
+                      'protocol',
+                      'Protocole particulier (facultatif)',
+                      lines: 2,
+                    ),
+                  ],
                   _field('equipment', 'Équipement à prévoir', lines: 2),
                   _field('notes', 'Informations utiles au transport', lines: 3),
-                  _section('4 · Praticien responsable'),
-                  _field(
-                    'practitioner',
-                    'Médecin ou praticien responsable (facultatif)',
-                  ),
+                  if (widget.requestType.involvesPatient) ...[
+                    _section('Praticien responsable'),
+                    _field(
+                      'practitioner',
+                      'Médecin ou praticien responsable (facultatif)',
+                    ),
+                  ],
                   FilledButton(
                     onPressed: () {
                       if (_form.currentState!.validate()) {

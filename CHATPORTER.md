@@ -45,3 +45,10 @@ The contacts API integration fixture explicitly requires the compile-time fallba
 flag. Omitting it fails that configuration assertion rather than silently skipping
 the fallback test. These focused checks do not qualify the complete upstream suite
 or a live institutional deployment.
+
+The request workflow starts by choosing one of four request types. Patient
+identifiers are optional, and patient-specific fields apply only to patient
+transfers and transfer assistance. Admins and regulators can delete requests
+after two confirmations. The Administration entry in Settings is limited to
+admins. It manages roles and account lifecycle when the service is configured
+with a dedicated Synapse server. The Contacts tab includes the staff directory.
