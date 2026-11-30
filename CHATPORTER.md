@@ -23,6 +23,8 @@ Sur grand écran, Activité et Administration occupent la largeur de la fenêtre
 
 Dans **Toutes les demandes**, le bouton **Filtres** combine origine, destination, type, délai et période avec l’état et la recherche. Les transports programmés peuvent être triés par rendez-vous. La période utilise la date de création pour les demandes actives et la date de clôture pour les archives. Chaque critère peut être retiré depuis la liste.
 
+Dans le détail d’une demande, **Créée par** affiche le nom du créateur. Cliquez sur ce nom pour consulter son profil Matrix en lecture seule. La fermeture du profil ramène à la demande.
+
 ### Droits
 
 - Les utilisateurs authentifiés peuvent consulter les demandes et participer aux échanges des demandes actives.

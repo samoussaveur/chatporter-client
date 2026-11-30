@@ -2,7 +2,9 @@ import 'package:flutter/foundation.dart';
 import 'package:twake_chat/modules/brancardage/delete_confirmation.dart';
 import 'dart:async';
 import 'package:flutter/material.dart';
+import 'package:twake_chat/utils/adaptive_bottom_sheet.dart';
 import 'package:twake_chat/widgets/matrix.dart';
+import 'package:twake_chat/widgets/profile_bottom_sheet.dart';
 import 'package:uuid/uuid.dart';
 import 'request_filters.dart';
 import 'archive_list.dart';
@@ -872,6 +874,8 @@ class _BrancardagePageState extends State<BrancardagePage> {
             : const CircularProgressIndicator(),
       );
     }
+    final creator = r['creator'] as String?;
+    final creatorName = (r['creator_name'] as String?)?.trim();
     final d = r['data'] as Map<String, dynamic>;
     final a = r['assignment'];
     final status = a['status'] as String;
@@ -903,6 +907,12 @@ class _BrancardagePageState extends State<BrancardagePage> {
             ),
           ],
         ),
+        if (creator != null && creator.isNotEmpty)
+          _RequestCreator(
+            key: ValueKey((creator, creatorName)),
+            userId: creator,
+            knownName: creatorName,
+          ),
         const SizedBox(height: 16),
         Text('Départ : ${d['origin']}'),
         if (destinations.length < 2)
@@ -1156,6 +1166,62 @@ class _BrancardagePageState extends State<BrancardagePage> {
             ],
           ),
         ),
+      );
+    },
+  );
+}
+
+class _RequestCreator extends StatefulWidget {
+  const _RequestCreator({super.key, required this.userId, this.knownName});
+
+  final String userId;
+  final String? knownName;
+
+  @override
+  State<_RequestCreator> createState() => _RequestCreatorState();
+}
+
+class _RequestCreatorState extends State<_RequestCreator> {
+  late final Future<String?> _displayName = _findDisplayName();
+
+  Future<String?> _findDisplayName() async {
+    final known = widget.knownName;
+    if (known != null && known.isNotEmpty && known != widget.userId) {
+      return known;
+    }
+    try {
+      final profile = await Matrix.of(
+        context,
+      ).client.getProfileFromUserId(widget.userId);
+      return profile.displayName;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => FutureBuilder<String?>(
+    future: _displayName,
+    builder: (context, snapshot) {
+      final name = snapshot.data?.trim();
+      final label = name?.isNotEmpty == true ? name! : widget.userId;
+      return Wrap(
+        crossAxisAlignment: WrapCrossAlignment.center,
+        children: [
+          const Text('Créée par'),
+          TextButton(
+            onPressed: () => showAdaptiveBottomSheet<void>(
+              context: context,
+              builder: (_) => ProfileBottomSheet(
+                userId: widget.userId,
+                outerContext: context,
+                readOnly: true,
+                fallbackName: label,
+              ),
+            ),
+            child: Text(label),
+          ),
+        ],
       );
     },
   );

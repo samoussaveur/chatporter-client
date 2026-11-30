@@ -12,10 +12,14 @@ import 'package:twake_chat/widgets/matrix.dart';
 class ProfileBottomSheet extends StatelessWidget {
   final String userId;
   final BuildContext outerContext;
+  final bool readOnly;
+  final String? fallbackName;
 
   const ProfileBottomSheet({
     required this.userId,
     required this.outerContext,
+    this.readOnly = false,
+    this.fallbackName,
     super.key,
   });
 
@@ -38,6 +42,7 @@ class ProfileBottomSheet extends StatelessWidget {
         future: Matrix.of(context).client.getProfileFromUserId(userId),
         builder: (context, snapshot) {
           final profile = snapshot.data;
+          final name = profile?.displayName ?? fallbackName;
           return Scaffold(
             appBar: AppBar(
               leading: CloseButton(
@@ -46,7 +51,7 @@ class ProfileBottomSheet extends StatelessWidget {
               title: ListTile(
                 contentPadding: const EdgeInsets.only(right: 16.0),
                 title: Text(
-                  profile?.displayName ?? userId.localpart ?? userId,
+                  name ?? userId.localpart ?? userId,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: const TextStyle(fontSize: 18),
@@ -54,14 +59,15 @@ class ProfileBottomSheet extends StatelessWidget {
                 subtitle: Text(userId, style: const TextStyle(fontSize: 12)),
               ),
               actions: [
-                Padding(
-                  padding: const EdgeInsets.all(8.0),
-                  child: OutlinedButton.icon(
-                    onPressed: () => _startDirectChat(context),
-                    icon: Icon(Icons.adaptive.share_outlined),
-                    label: Text(L10n.of(context)!.share),
+                if (!readOnly)
+                  Padding(
+                    padding: const EdgeInsets.all(8.0),
+                    child: OutlinedButton.icon(
+                      onPressed: () => _startDirectChat(context),
+                      icon: Icon(Icons.adaptive.share_outlined),
+                      label: Text(L10n.of(context)!.share),
+                    ),
                   ),
-                ),
               ],
             ),
             body: ListView(
@@ -71,21 +77,22 @@ class ProfileBottomSheet extends StatelessWidget {
                     padding: const EdgeInsets.all(16.0),
                     child: Avatar(
                       mxContent: profile?.avatarUrl,
-                      name: profile?.displayName ?? userId,
+                      name: name ?? userId,
                       size: AvatarStyle.defaultSize * 3,
                       fontSize: 36,
                     ),
                   ),
                 ),
-                Container(
-                  width: double.infinity,
-                  padding: const EdgeInsets.all(12),
-                  child: FloatingActionButton.extended(
-                    onPressed: () => _startDirectChat(context),
-                    label: Text(L10n.of(context)!.newChat),
-                    icon: const Icon(Icons.send_outlined),
+                if (!readOnly)
+                  Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.all(12),
+                    child: FloatingActionButton.extended(
+                      onPressed: () => _startDirectChat(context),
+                      label: Text(L10n.of(context)!.newChat),
+                      icon: const Icon(Icons.send_outlined),
+                    ),
                   ),
-                ),
                 const SizedBox(height: 8),
               ],
             ),
