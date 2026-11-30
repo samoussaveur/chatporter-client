@@ -1,68 +1,41 @@
-# ChatPorter experimental workflow module
+# Guide ChatPorter
 
-This branch adds a professional transport-request workflow to Twake Chat.
-Normal Matrix messaging and existing navigation remain available.
-The client communicates with a separate Rust/Axum/PostgreSQL service.
+ChatPorter associe la messagerie Twake Chat fondée sur Matrix à la gestion des demandes de brancardage. Le client Flutter communique avec un service Rust, Axum et PostgreSQL distinct. Cette version alpha est destinée aux essais avec des données fictives.
 
-The location catalog contains only three invented demonstration entries.
-No institution, real service, room, spatial catalog, patient, credential,
-backup, runtime database or private document is included. Store private
-deployment catalogs outside public repositories.
+## Parcours
 
-The request form, explicit transport requirements, assignment, instruction
-waiting, resumption, closure, reopening and stable public references are
-experimental. All authenticated users can read requests and their exchanges.
-Only trusted service roles can manage the workflow; the server is authoritative.
-Request data and exchanges in PostgreSQL do not inherit Matrix E2EE.
+| Fonction | Accès et comportement |
+| --- | --- |
+| Messagerie | Les conversations et salons utilisent le socle Twake. La recherche et l’onglet Contacts donnent accès aux comptes autorisés, y compris hors ligne. |
+| Nouvelle demande | Transfert inter-service, transport de prélèvement, transport de matériel médical ou aide au transfert. Transport immédiat par défaut et récapitulatif avant l’envoi. |
+| Identification patient | Obligatoire pour les transferts et aides au transfert, facultative pour les prélèvements et le matériel. Nom d’usage, IPP et INS facultatifs. |
+| Destinations | Une demande de prélèvement peut avoir un lieu de départ et plusieurs destinations ordonnées. Une seule affectation et une seule clôture. |
+| Suivi | Quatre états, échanges associés et référence stable de forme BR-HpC-{numéro}-JJ-MM-AAAA. Le numéro peut dépasser trois chiffres. |
+| Archives | Lecture seule jusqu’à la réouverture. Regroupement par jour, semaine, mois ou année. |
+| Activité de brancardage | Dans Réglages pour Admins et Régulateurs. Graphiques et délais collectifs, filtres temporels et géographiques, export CSV et impression PDF dans le navigateur. |
+| Administration | Dans Réglages pour les Admins. Rôles, utilisateurs, journal et état du service. Le cycle de vie des comptes requiert un Synapse dédié configuré côté service. |
 
-Configure CHATPORTER_API_URL when building. Backend setup is documented in
-the separate chatporter-service repository. Upstream Flutter/build/codegen
-requirements still apply. This is an alpha preview, not a production release.
+Sur grand écran, Activité et Administration occupent la largeur de la fenêtre. Sur écran étroit, leur contenu s’organise en une colonne.
 
-## October 2026 additions
+### Droits
 
-The messaging search bar includes a personnel section and opens an existing or new
-private conversation. Authorized offline users are included. Enable the personal
-contact fallback with --dart-define=CHATPORTER_CONTACTS_ENABLED=true when the
-separate ChatPorter service is deployed; native ToM contacts remain the default.
-Administrators have a permanent-deletion action with two confirmation dialogs;
-authorization and concurrency checks remain on the server.
+- Les utilisateurs authentifiés peuvent consulter les demandes et participer aux échanges des demandes actives.
+- Les Brancardiers, Régulateurs et Admins peuvent prendre une demande non affectée et rouvrir une archive. La mise en attente d’instruction exige un message et conserve l’affectation. Seule la personne affectée peut reprendre ou clôturer une demande déjà affectée.
+- La personne affectée, un Régulateur ou un Admin peut retirer une affectation active. Une clôture exige un motif et, en l’absence d’affectation, une explication.
+- Les Admins et Régulateurs peuvent supprimer définitivement une demande après deux confirmations. Le service contrôle les droits et conserve une trace d’audit minimale.
 
-The published catalog is synthetic. The existing form tests retain their assertions
-with demonstration identifiers/labels replacing the private deployment catalog.
-Backend-only HL7 v2.6/FHIR R4 adapters are in the separate service repository; no
-live clinical connection or patient prefill is available in this client.
+## Construire et tester
 
-## Reproducing the focused checks
+Le fork utilise la base Twake Chat **2.25.0**. Suivre la [documentation de compilation Twake](README.md) pour le SDK et la génération du code. Configurer une [instance dédiée du service](https://github.com/samoussaveur/chatporter-service).
 
-```sh
-flutter pub get --enforce-lockfile
-flutter test --concurrency=1 --dart-define=CHATPORTER_CONTACTS_ENABLED=true test/modules/brancardage test/modules/directory test/modules/contacts
-flutter analyze lib/modules/brancardage lib/modules/directory lib/data/network/contact/address_book_api.dart lib/domain/usecase/contacts/get_tom_contacts_interactor.dart lib/pages/search/search.dart lib/pages/search/search_view.dart test/modules/brancardage test/modules/directory test/modules/contacts
-```
+| Option de compilation Flutter | Effet |
+| --- | --- |
+| CHATPORTER_API_URL | URL du service ChatPorter. |
+| CHATPORTER_CONTACTS_ENABLED=true | Active la solution de repli ChatPorter pour les contacts personnels. |
+| CHATPORTER_DEFER_DEVICE_VERIFICATION=true | Ouvre l’application directement après connexion en démonstration. Les clés peuvent être nécessaires pour récupérer l’historique chiffré. |
 
-The contacts API integration fixture explicitly requires the compile-time fallback
-flag. Omitting it fails that configuration assertion rather than silently skipping
-the fallback test. These focused checks do not qualify the complete upstream suite
-or a live institutional deployment.
+    flutter pub get --enforce-lockfile
+    flutter test --concurrency=1 --dart-define=CHATPORTER_CONTACTS_ENABLED=true test/modules/brancardage test/modules/directory test/modules/contacts
+    flutter analyze lib/modules/brancardage lib/modules/activity lib/modules/administration lib/modules/directory
 
-The request workflow starts by choosing one of four request types. Patient
-identifiers are optional. Specimen and equipment requests can include patient
-identification when needed. Specimen requests can have multiple ordered
-destinations under one assignment and closure. Admins and regulators can delete requests
-after two confirmations. The Administration entry in Settings is limited to
-admins. It manages roles and account lifecycle when the service is configured
-with a dedicated Synapse server. The Contacts tab includes the staff directory.
-
-## Activity dashboard
-
-Settings → Activité de brancardage is available to authorized administrators
-and regulators. The dashboard and Administration open as full-width pages with
-a back button to Settings. The activity dashboard filters aggregate volumes
-and lead times by date, request type, origin and destination. CSV and the web
-print report use server-filtered results.
-
-For a demo installation, compile with
-`--dart-define=CHATPORTER_DEFER_DEVICE_VERIFICATION=true` to open the
-application directly after signing in. Encrypted history still requires its
-keys, and device verification remains available from security settings.
+Le catalogue public contient des lieux inventés. Les demandes et leurs échanges sont stockés dans PostgreSQL, séparément des conversations Matrix chiffrées de bout en bout. Les adaptateurs HL7 v2.6 et FHIR R4 du service sont testables sur données fictives. Le raccordement à un SIH et le préremplissage restent à réaliser.

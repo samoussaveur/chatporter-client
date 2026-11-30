@@ -1,9 +1,14 @@
-# ChatPorter alpha preview
+# ChatPorter
 
-This fork adds an optional transport-request workflow to Twake Chat.
-See [CHATPORTER.md](CHATPORTER.md) for the scope and limitations, and the
-[separate service](https://github.com/samoussaveur/chatporter-service).
-Only invented demonstration locations are included.
+Client Flutter fondé sur Twake Chat et Matrix. ChatPorter ajoute les demandes de brancardage, le suivi des affectations, les archives, l’annuaire professionnel, l’administration et le tableau de bord d’activité.
+
+Les prélèvements peuvent avoir plusieurs destinations sous une seule demande. L’identification patient est facultative pour les prélèvements et le transport de matériel.
+
+- [Fonctionnalités, droits et configuration](CHATPORTER.md)
+- [Service Rust et documentation API](https://github.com/samoussaveur/chatporter-service)
+- [Signaler un problème ChatPorter](https://github.com/samoussaveur/chatporter-client/issues)
+
+Version alpha avec exemples fictifs.
 
 ---
 
