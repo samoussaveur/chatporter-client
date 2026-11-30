@@ -47,8 +47,9 @@ the fallback test. These focused checks do not qualify the complete upstream sui
 or a live institutional deployment.
 
 The request workflow starts by choosing one of four request types. Patient
-identifiers are optional, and patient-specific fields apply only to patient
-transfers and transfer assistance. Admins and regulators can delete requests
+identifiers are optional. Specimen and equipment requests can include patient
+identification when needed. Specimen requests can have multiple ordered
+destinations under one assignment and closure. Admins and regulators can delete requests
 after two confirmations. The Administration entry in Settings is limited to
 admins. It manages roles and account lifecycle when the service is configured
 with a dedicated Synapse server. The Contacts tab includes the staff directory.

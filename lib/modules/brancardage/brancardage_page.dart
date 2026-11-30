@@ -47,6 +47,16 @@ IconData _requestIcon(TransportRequestType? type) => switch (type) {
   null => Icons.assignment_outlined,
 };
 
+List<String> _requestDestinations(Map<String, dynamic> data) => [
+  if (data['destination'] is String &&
+      (data['destination'] as String).isNotEmpty)
+    data['destination'] as String,
+  if (data['additional_destinations'] case final List<dynamic> destinations)
+    for (final destination in destinations)
+      if (destination case {'name': final String name} when name.isNotEmpty)
+        name,
+];
+
 String _requestTitle(Map<String, dynamic> data) {
   final patient = "${data['last_name'] ?? ''} ${data['first_name'] ?? ''}"
       .trim();
@@ -407,6 +417,7 @@ class _BrancardagePageState extends State<BrancardagePage> {
   );
   Widget _requestTile(Map<String, dynamic> r) {
     final d = r['data'] as Map<String, dynamic>;
+    final destinations = _requestDestinations(d);
     return ListTile(
       selected: r['id'] == _selected,
       leading: Icon(
@@ -415,7 +426,7 @@ class _BrancardagePageState extends State<BrancardagePage> {
       ),
       title: Text('${r['reference'] ?? r['id']} · ${_requestTitle(d)}'),
       subtitle: Text(
-        '${d['origin']} → ${d['destination'].toString().isEmpty ? 'Destination à préciser' : d['destination']}\n${r['assignee_name'] ?? 'Sans affectation'}',
+        '${d['origin']} → ${destinations.isEmpty ? 'Destination à préciser' : destinations.join(' · ')}\n${r['assignee_name'] ?? 'Sans affectation'}',
       ),
       isThreeLine: true,
       trailing: const Icon(Icons.chevron_right),
@@ -557,6 +568,7 @@ class _BrancardagePageState extends State<BrancardagePage> {
     final d = r['data'] as Map<String, dynamic>;
     final a = r['assignment'];
     final status = a['status'] as String;
+    final destinations = _requestDestinations(d);
     final own = a['assignee'] == _me?['id'];
     final manage = _me?['manage'] == true;
     final regulate = _me?['regulate'] == true;
@@ -585,13 +597,18 @@ class _BrancardagePageState extends State<BrancardagePage> {
           ],
         ),
         const SizedBox(height: 16),
-        Text(
-          'Départ : ${d['origin']}\nDestination : ${d['destination'].toString().isEmpty ? 'À préciser' : d['destination']}',
-        ),
+        Text('Départ : ${d['origin']}'),
+        if (destinations.length < 2)
+          Text('Destination : ${destinations.firstOrNull ?? 'À préciser'}')
+        else
+          for (final (index, name) in destinations.indexed)
+            Text('Destination ${index + 1} : $name'),
         if (d['request_type'] != 'specimen' && d['request_type'] != 'equipment')
           Text(
             'Sexe : ${d['sex']} • Mode : ${d['mode'] == 'a_determiner' ? 'À déterminer' : d['mode']}\nOxygène : ${d['oxygen'] == true ? 'Oui — ${d['oxygen_setting']}' : 'Non'}\nPerfusé : ${d['perfused'] == true ? 'Oui' : 'Non'}',
-          ),
+          )
+        else if (d['sex']?.toString().isNotEmpty == true)
+          Text('Sexe : ${d['sex']}'),
         for (final entry in {
           'birth_date': 'Naissance',
           'used_name': 'Nom d’usage',

@@ -28,8 +28,31 @@ class CreateTransportRequest extends StatefulWidget {
   State<CreateTransportRequest> createState() => CreateTransportRequestState();
 }
 
+class _AdditionalDestination {
+  final controller = TextEditingController();
+  Map<String, String>? selection;
+
+  Map<String, dynamic> toJson() {
+    final name = controller.text.trim();
+    return {
+      'name': name,
+      if (selection?['full_name'] == name) 'location': selection,
+    };
+  }
+}
+
 class CreateTransportRequestState extends State<CreateTransportRequest> {
+  static const _patientFields = {
+    'last_name',
+    'first_name',
+    'used_name',
+    'birth_date',
+    'ipp',
+    'ins',
+  };
+
   final _form = GlobalKey<FormState>();
+  final _additionalDestinations = <_AdditionalDestination>[];
   final _fields = <String, TextEditingController>{
     for (final key in [
       'last_name',
@@ -55,6 +78,10 @@ class CreateTransportRequestState extends State<CreateTransportRequest> {
   Map<String, String>? _originLocation, _destinationLocation;
   bool _oxygen = false, _perfused = false;
   bool _recap = false, _busy = false;
+  bool _includePatient = false;
+  bool get _showPatient =>
+      widget.requestType.involvesPatient || _includePatient;
+
   String? _error;
   String _operation = const Uuid().v4();
   @override
@@ -62,11 +89,17 @@ class CreateTransportRequestState extends State<CreateTransportRequest> {
     for (final field in _fields.values) {
       field.dispose();
     }
+    for (final destination in _additionalDestinations) {
+      destination.controller.dispose();
+    }
     super.dispose();
   }
 
   Map<String, dynamic> get _data => {
-    for (final e in _fields.entries) e.key: e.value.text.trim(),
+    for (final e in _fields.entries)
+      e.key: !_showPatient && _patientFields.contains(e.key)
+          ? ''
+          : e.value.text.trim(),
     'form_version': 2,
     'request_type': widget.requestType.code,
     'timing': _timing,
@@ -88,7 +121,11 @@ class CreateTransportRequestState extends State<CreateTransportRequest> {
             _fields['destination']!.text.trim()
         ? _destinationLocation
         : null,
-    'sex': _sex ?? '',
+    if (_additionalDestinations.isNotEmpty)
+      'additional_destinations': [
+        for (final destination in _additionalDestinations) destination.toJson(),
+      ],
+    'sex': _showPatient ? _sex ?? '' : '',
     'mode': _mode ?? '',
     'oxygen': _oxygen,
     'perfused': _perfused,
@@ -217,17 +254,23 @@ class CreateTransportRequestState extends State<CreateTransportRequest> {
       )
       .toList();
 
-  Widget _location(String key, String label) => Padding(
+  Widget _location(
+    Object id,
+    String label,
+    TextEditingController controller,
+    ValueChanged<Map<String, String>?> select, {
+    GlobalKey<FormFieldState<String>>? validationKey,
+  }) => Padding(
+    key: ValueKey(id),
     padding: const EdgeInsets.only(bottom: 16),
     child: FormField<String>(
-      key: _locationValidation[key],
+      key: validationKey,
       autovalidateMode: AutovalidateMode.onUserInteraction,
       validator: (_) =>
-          _fields[key]!.text.trim().isEmpty ? 'Champ obligatoire' : null,
+          controller.text.trim().isEmpty ? 'Champ obligatoire' : null,
       builder: (field) => LayoutBuilder(
         builder: (context, constraints) => DropdownMenu<Map<String, String>>(
-          key: ValueKey('location-$key'),
-          controller: _fields[key],
+          controller: controller,
           width: constraints.maxWidth,
           menuHeight: 240,
           inputFormatters: [LengthLimitingTextInputFormatter(250)],
@@ -250,12 +293,8 @@ class CreateTransportRequestState extends State<CreateTransportRequest> {
                 .toList();
           },
           onSelected: (place) => setState(() {
-            if (key == 'origin') {
-              _originLocation = place;
-            } else {
-              _destinationLocation = place;
-            }
-            field.didChange(_fields[key]!.text);
+            select(place);
+            field.didChange(controller.text);
           }),
           dropdownMenuEntries: _placeEntries,
         ),
@@ -305,7 +344,7 @@ class CreateTransportRequestState extends State<CreateTransportRequest> {
                 Text(widget.requestType.label),
                 const SizedBox(height: 16),
                 if (_recap) ...[
-                  if (widget.requestType.involvesPatient)
+                  if (_showPatient)
                     Text(
                       '${_data['last_name']} ${_data['first_name']}',
                       style: Theme.of(context).textTheme.headlineSmall,
@@ -313,12 +352,14 @@ class CreateTransportRequestState extends State<CreateTransportRequest> {
                   const SizedBox(height: 16),
                   Text(
                     [
-                      if (widget.requestType.involvesPatient) ...[
+                      if (_showPatient) ...[
                         'Nom d’usage : ${_data['used_name']}',
                         'Naissance : ${_data['birth_date']}',
                         'IPP : ${_data['ipp']}',
                         'INS : ${_data['ins']}',
                         'Sexe : $_sex',
+                      ],
+                      if (widget.requestType.involvesPatient) ...[
                         'Mode : ${_mode == 'a_determiner' ? 'À déterminer' : _mode}',
                         'Oxygène : ${_oxygen == true ? _data['oxygen_setting'] : 'Non'}',
                         'Perfusé : ${_perfused == true ? 'Oui' : 'Non'}',
@@ -328,6 +369,9 @@ class CreateTransportRequestState extends State<CreateTransportRequest> {
                       'Horaire : ${_timing == 'scheduled' ? "${_data['appointment_date']} à ${_data['appointment_time']} (à destination)" : 'Transport immédiat'}',
                       'Départ : ${_data['origin']}',
                       'Destination : ${_data['destination']}',
+                      for (final (index, destination)
+                          in _additionalDestinations.indexed)
+                        'Destination ${index + 2} : ${destination.controller.text.trim()}',
                       'Équipement : ${_data['equipment']}',
                       'Informations : ${_data['notes']}',
                     ].join('\n'),
@@ -353,7 +397,15 @@ class CreateTransportRequestState extends State<CreateTransportRequest> {
                     'Recette : utilisez uniquement des patients fictifs.',
                   ),
                   const SizedBox(height: 24),
-                  if (widget.requestType.involvesPatient) ...[
+                  if (!widget.requestType.involvesPatient)
+                    SwitchListTile(
+                      contentPadding: EdgeInsets.zero,
+                      title: const Text('Ajouter les informations patient'),
+                      value: _includePatient,
+                      onChanged: (value) =>
+                          setState(() => _includePatient = value),
+                    ),
+                  if (_showPatient) ...[
                     _section('Patient'),
                     _field('last_name', 'Nom de naissance *', required: true),
                     _field('first_name', 'Prénom *', required: true),
@@ -398,8 +450,63 @@ class CreateTransportRequestState extends State<CreateTransportRequest> {
                     const Text('Heure attendue à destination, pas de départ.'),
                     const SizedBox(height: 16),
                   ],
-                  _location('origin', 'Lieu de départ *'),
-                  _location('destination', 'Destination *'),
+                  _location(
+                    'origin',
+                    'Lieu de départ *',
+                    _fields['origin']!,
+                    (place) => _originLocation = place,
+                    validationKey: _locationValidation['origin'],
+                  ),
+                  _location(
+                    'destination',
+                    'Destination *',
+                    _fields['destination']!,
+                    (place) => _destinationLocation = place,
+                    validationKey: _locationValidation['destination'],
+                  ),
+                  if (widget.requestType == TransportRequestType.specimen) ...[
+                    for (final (index, destination)
+                        in _additionalDestinations.indexed)
+                      Row(
+                        key: ObjectKey(destination),
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Expanded(
+                            child: _location(
+                              destination,
+                              'Destination ${index + 2} *',
+                              destination.controller,
+                              (place) => destination.selection = place,
+                            ),
+                          ),
+                          IconButton(
+                            tooltip: 'Retirer la destination ${index + 2}',
+                            icon: const Icon(Icons.remove_circle_outline),
+                            onPressed: () {
+                              setState(
+                                () =>
+                                    _additionalDestinations.remove(destination),
+                              );
+                              WidgetsBinding.instance.addPostFrameCallback(
+                                (_) => destination.controller.dispose(),
+                              );
+                            },
+                          ),
+                        ],
+                      ),
+                    Align(
+                      alignment: AlignmentDirectional.centerStart,
+                      child: TextButton.icon(
+                        onPressed: () => setState(
+                          () => _additionalDestinations.add(
+                            _AdditionalDestination(),
+                          ),
+                        ),
+                        icon: const Icon(Icons.add),
+                        label: const Text('Ajouter une destination'),
+                      ),
+                    ),
+                  ],
                   if (widget.requestType.involvesPatient) ...[
                     _choice('Mode de transport *', _mode, {
                       'marche': 'Marche',
