@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:twake_chat/widgets/matrix.dart';
 import 'package:uuid/uuid.dart';
+import 'archive_list.dart';
 import 'brancardage_api.dart';
 import 'create_transport_request.dart';
 
@@ -33,14 +34,25 @@ const _reasons = {
   'impossibilite': 'Impossibilité',
 };
 
+TransportRequestType? _requestType(Map<String, dynamic> data) =>
+    TransportRequestType.values
+        .where((type) => type.code == data['request_type'])
+        .firstOrNull;
+
+IconData _requestIcon(TransportRequestType? type) => switch (type) {
+  TransportRequestType.patientTransfer => Icons.bed_outlined,
+  TransportRequestType.specimen => Icons.science_outlined,
+  TransportRequestType.equipment => Icons.medical_services_outlined,
+  TransportRequestType.transferAssistance => Icons.volunteer_activism_outlined,
+  null => Icons.assignment_outlined,
+};
+
 String _requestTitle(Map<String, dynamic> data) {
   final patient = "${data['last_name'] ?? ''} ${data['first_name'] ?? ''}"
       .trim();
-  final type = TransportRequestType.values
-      .where((type) => type.code == data['request_type'])
-      .firstOrNull;
+  final type = _requestType(data);
   return [
-    if (type != null) type.label,
+    type?.label ?? 'Type non renseigné',
     if (patient.isNotEmpty) patient,
   ].join(' · ');
 }
@@ -62,7 +74,8 @@ class _BrancardagePageState extends State<BrancardagePage> {
   String? _selected, _error;
   bool _busy = false, _loading = true, _more = false;
   int _generation = 0, _offset = 0;
-  int _refreshSequence = 0;
+  int _refreshSequence = 0, _archiveRevision = 0;
+  String _archiveQuery = '';
   Timer? _poll, _debounce;
   final _search = TextEditingController();
   final _message = TextEditingController();
@@ -100,6 +113,9 @@ class _BrancardagePageState extends State<BrancardagePage> {
   }
 
   Future<void> _refresh({bool silent = false}) async {
+    if (!silent && _status == 'archived' && mounted) {
+      setState(() => _archiveQuery = _search.text.trim());
+    }
     final generation = _generation;
     final sequence = ++_refreshSequence;
     final selected = _selected;
@@ -193,6 +209,7 @@ class _BrancardagePageState extends State<BrancardagePage> {
       if (!mounted) return;
       setState(() {
         _detail = result;
+        if (_status == 'archived') _archiveRevision++;
         _error = null;
       });
       await _refresh();
@@ -388,6 +405,24 @@ class _BrancardagePageState extends State<BrancardagePage> {
     avatar: Icon(Icons.circle, color: _colors[status], size: 14),
     label: Text(_states[status] ?? status),
   );
+  Widget _requestTile(Map<String, dynamic> r) {
+    final d = r['data'] as Map<String, dynamic>;
+    return ListTile(
+      selected: r['id'] == _selected,
+      leading: Icon(
+        _requestIcon(_requestType(d)),
+        color: _colors[r['assignment']['status']],
+      ),
+      title: Text('${r['reference'] ?? r['id']} · ${_requestTitle(d)}'),
+      subtitle: Text(
+        '${d['origin']} → ${d['destination'].toString().isEmpty ? 'Destination à préciser' : d['destination']}\n${r['assignee_name'] ?? 'Sans affectation'}',
+      ),
+      isThreeLine: true,
+      trailing: const Icon(Icons.chevron_right),
+      onTap: () => _select(r['id'] as String),
+    );
+  }
+
   Widget _list() => Column(
     children: [
       Padding(
@@ -408,37 +443,31 @@ class _BrancardagePageState extends State<BrancardagePage> {
           },
         ),
       ),
-      Expanded(
-        child: _loading
-            ? const Center(child: CircularProgressIndicator())
-            : _items.isEmpty
-            ? const Center(child: Text('Aucune demande dans cet état.'))
-            : ListView.separated(
-                itemCount: _items.length,
-                separatorBuilder: (_, _) => const Divider(height: 1),
-                itemBuilder: (context, index) {
-                  final r = _items[index] as Map<String, dynamic>;
-                  final d = r['data'];
-                  return ListTile(
-                    selected: r['id'] == _selected,
-                    leading: Icon(
-                      Icons.local_shipping_outlined,
-                      color: _colors[r['assignment']['status']],
-                    ),
-                    title: Text(
-                      '${r['reference'] ?? r['id']} · ${_requestTitle(d)}',
-                    ),
-                    subtitle: Text(
-                      '${d['origin']} → ${d['destination'].toString().isEmpty ? 'Destination à préciser' : d['destination']}\n${r['assignee_name'] ?? 'Sans affectation'}',
-                    ),
-                    isThreeLine: true,
-                    trailing: const Icon(Icons.chevron_right),
-                    onTap: () => _select(r['id'] as String),
-                  );
-                },
-              ),
-      ),
-      if (_more || _offset > 0)
+      if (_status == 'archived' && _api != null)
+        Expanded(
+          child: ArchiveList(
+            key: ValueKey((_generation, _archiveRevision)),
+            api: _api!,
+            query: _archiveQuery,
+            requestTile: _requestTile,
+          ),
+        )
+      else
+        Expanded(
+          child: _loading
+              ? const Center(child: CircularProgressIndicator())
+              : _items.isEmpty
+              ? const Center(child: Text('Aucune demande dans cet état.'))
+              : ListView.separated(
+                  itemCount: _items.length,
+                  separatorBuilder: (_, _) => const Divider(height: 1),
+                  itemBuilder: (context, index) {
+                    final r = _items[index] as Map<String, dynamic>;
+                    return _requestTile(r);
+                  },
+                ),
+        ),
+      if (_status != 'archived' && (_more || _offset > 0))
         Row(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
@@ -499,6 +528,7 @@ class _BrancardagePageState extends State<BrancardagePage> {
       if (!mounted || generation != _generation) return;
       if (deleted) {
         setState(() {
+          _archiveRevision++;
           _selected = null;
           _detail = null;
         });
@@ -539,7 +569,7 @@ class _BrancardagePageState extends State<BrancardagePage> {
         ),
         const SizedBox(height: 8),
         Text(
-          '${_requestTitle(d)}',
+          _requestTitle(d),
           style: Theme.of(context).textTheme.headlineSmall,
         ),
         Wrap(
@@ -763,38 +793,40 @@ class _BrancardagePageState extends State<BrancardagePage> {
                     ),
                   ],
                 ),
-              SingleChildScrollView(
-                scrollDirection: Axis.horizontal,
+              Padding(
                 padding: const EdgeInsets.symmetric(
                   horizontal: 16,
                   vertical: 8,
                 ),
-                child: Row(
-                  children: _states.entries
-                      .map(
-                        (e) => Padding(
-                          padding: const EdgeInsets.only(right: 8),
-                          child: ChoiceChip(
-                            label: Text('${e.value} (${_counts[e.key] ?? 0})'),
-                            selected: _status == e.key,
-                            avatar: Icon(
-                              Icons.circle,
-                              size: 12,
-                              color: _colors[e.key],
-                            ),
-                            onSelected: _busy
-                                ? null
-                                : (_) {
-                                    setState(() {
-                                      _status = e.key;
-                                      _offset = 0;
-                                    });
-                                    _refresh();
-                                  },
+                child: Align(
+                  alignment: AlignmentDirectional.centerStart,
+                  child: Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: [
+                      for (final state in _states.entries)
+                        ChoiceChip(
+                          label: Text(
+                            '${state.value} (${_counts[state.key] ?? 0})',
                           ),
+                          selected: _status == state.key,
+                          avatar: Icon(
+                            Icons.circle,
+                            size: 12,
+                            color: _colors[state.key],
+                          ),
+                          onSelected: _busy
+                              ? null
+                              : (_) {
+                                  setState(() {
+                                    _status = state.key;
+                                    _offset = 0;
+                                  });
+                                  _refresh();
+                                },
                         ),
-                      )
-                      .toList(),
+                    ],
+                  ),
                 ),
               ),
               Expanded(

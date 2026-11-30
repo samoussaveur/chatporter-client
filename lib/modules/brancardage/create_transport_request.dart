@@ -50,9 +50,10 @@ class CreateTransportRequestState extends State<CreateTransportRequest> {
     ])
       key: TextEditingController(),
   };
-  String? _sex, _mode, _timing;
+  String? _sex, _mode;
+  String _timing = 'immediate';
   Map<String, String>? _originLocation, _destinationLocation;
-  bool? _oxygen, _perfused;
+  bool _oxygen = false, _perfused = false;
   bool _recap = false, _busy = false;
   String? _error;
   String _operation = const Uuid().v4();
@@ -89,8 +90,8 @@ class CreateTransportRequestState extends State<CreateTransportRequest> {
         : null,
     'sex': _sex ?? '',
     'mode': _mode ?? '',
-    'oxygen': _oxygen ?? false,
-    'perfused': _perfused ?? false,
+    'oxygen': _oxygen,
+    'perfused': _perfused,
   };
   Future<void> _submit() async {
     setState(() => _busy = true);
@@ -374,10 +375,15 @@ class CreateTransportRequestState extends State<CreateTransportRequest> {
                     ),
                   ],
                   _section('Trajet et horaire'),
-                  _choice('Délai *', _timing, {
-                    'immediate': 'Transport immédiat',
-                    'scheduled': 'Rendez-vous programmé',
-                  }, (v) => setState(() => _timing = v)),
+                  _choice(
+                    'Délai *',
+                    _timing,
+                    {
+                      'immediate': 'Transport immédiat',
+                      'scheduled': 'Rendez-vous programmé',
+                    },
+                    (v) => setState(() => _timing = v ?? 'immediate'),
+                  ),
                   if (_timing == 'scheduled') ...[
                     _field(
                       'appointment_date',
@@ -408,7 +414,7 @@ class CreateTransportRequestState extends State<CreateTransportRequest> {
                       _oxygen,
                       {true: 'Oui', false: 'Non'},
                       (v) => setState(() {
-                        _oxygen = v;
+                        _oxygen = v ?? false;
                       }),
                     ),
                     if (_oxygen == true)
@@ -421,7 +427,7 @@ class CreateTransportRequestState extends State<CreateTransportRequest> {
                       'Patient perfusé *',
                       _perfused,
                       {true: 'Oui', false: 'Non'},
-                      (v) => setState(() => _perfused = v),
+                      (v) => setState(() => _perfused = v ?? false),
                     ),
                     _field(
                       'protocol',
