@@ -17,6 +17,12 @@ ChatPorter associe la messagerie Twake Chat fondée sur Matrix à la gestion des
 
 Sur grand écran, Activité et Administration occupent la largeur de la fenêtre. Sur écran étroit, leur contenu s’organise en une colonne.
 
+### Portée et filtres dans Brancardage
+
+**Toutes les demandes** est la vue initiale. En **Mes demandes**, un compte standard retrouve ses créations. Les Brancardiers, Régulateurs et Admins voient leurs créations et leurs affectations actives, avec une seule ligne par demande. Les trois états actifs sont sélectionnés par défaut et le filtre Archivé affiche les créations clôturées du compte.
+
+Dans **Toutes les demandes**, le bouton **Filtres** combine origine, destination, type, délai et période avec l’état et la recherche. Les transports programmés peuvent être triés par rendez-vous. La période utilise la date de création pour les demandes actives et la date de clôture pour les archives. Chaque critère peut être retiré depuis la liste.
+
 ### Droits
 
 - Les utilisateurs authentifiés peuvent consulter les demandes et participer aux échanges des demandes actives.

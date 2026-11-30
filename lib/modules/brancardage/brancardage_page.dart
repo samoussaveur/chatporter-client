@@ -1,8 +1,10 @@
+import 'package:flutter/foundation.dart';
 import 'package:twake_chat/modules/brancardage/delete_confirmation.dart';
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:twake_chat/widgets/matrix.dart';
 import 'package:uuid/uuid.dart';
+import 'request_filters.dart';
 import 'archive_list.dart';
 import 'brancardage_api.dart';
 import 'create_transport_request.dart';
@@ -81,6 +83,21 @@ class _BrancardagePageState extends State<BrancardagePage> {
   List<dynamic> _items = [];
   Map<String, dynamic> _counts = {};
   String _status = 'waiting';
+  bool _personal = false;
+  RequestFilters _filters = const RequestFilters();
+  Set<String>? _personalStates;
+  Map<String, dynamic> _personalCounts = {};
+
+  bool get _manager => _me?['manage'] == true;
+  static const _defaultStates = {'waiting', 'in_progress', 'instruction'};
+  static const _availableStates = {..._defaultStates, 'archived'};
+  Set<String> get _chosenStates => _personalStates ?? _defaultStates;
+  bool get _showsArchives =>
+      _personal ? _chosenStates.contains('archived') : _status == 'archived';
+  bool get _showsActive =>
+      !_showsArchives ||
+      _personal && _chosenStates.any((state) => state != 'archived');
+
   String? _selected, _error;
   bool _busy = false, _loading = true, _more = false;
   int _generation = 0, _offset = 0;
@@ -102,6 +119,14 @@ class _BrancardagePageState extends State<BrancardagePage> {
     _api = BrancardageApi(client.accessToken ?? '');
     _me = _detail = null;
     _items = [];
+    _counts = {};
+    _personal = false;
+    _personalStates = null;
+    _filters = const RequestFilters();
+    _personalCounts = {};
+    _status = 'waiting';
+    _offset = 0;
+    _loading = true;
     _selected = null;
     _message.clear();
     _messageOperation = null;
@@ -123,18 +148,29 @@ class _BrancardagePageState extends State<BrancardagePage> {
   }
 
   Future<void> _refresh({bool silent = false}) async {
-    if (!silent && _status == 'archived' && mounted) {
+    if (!silent && _showsArchives && mounted) {
       setState(() => _archiveQuery = _search.text.trim());
     }
     final generation = _generation;
     final sequence = ++_refreshSequence;
     final selected = _selected;
     final status = _status;
+    final personal = _personal;
     try {
       final me = await _api!.call('me');
-      final list = await _api!.call(
-        'requests?status=$status&q=${Uri.encodeQueryComponent(_search.text)}&offset=$_offset',
-      );
+      final states = _chosenStates;
+      final query = Uri(
+        queryParameters: {
+          'status': personal ? 'mine' : status,
+          'q': _search.text,
+          'offset': '$_offset',
+          if (personal)
+            'states': states.where((state) => state != 'archived').join(',')
+          else
+            ..._filters.parameters(archived: status == 'archived'),
+        },
+      ).query;
+      final list = await _api!.call('requests?$query');
       final detail = selected == null
           ? null
           : await _api!.call('requests/$selected');
@@ -142,6 +178,7 @@ class _BrancardagePageState extends State<BrancardagePage> {
           generation != _generation ||
           sequence != _refreshSequence ||
           status != _status ||
+          personal != _personal ||
           selected != _selected) {
         return;
       }
@@ -149,6 +186,9 @@ class _BrancardagePageState extends State<BrancardagePage> {
         _me = me;
         _items = list['items'] as List;
         _counts = list['counts'] as Map<String, dynamic>;
+        _personalCounts =
+            (list['personal_counts'] as Map<String, dynamic>?) ?? {};
+
         _more = list['more'] == true;
         _detail = detail;
         _loading = false;
@@ -219,7 +259,7 @@ class _BrancardagePageState extends State<BrancardagePage> {
       if (!mounted) return;
       setState(() {
         _detail = result;
-        if (_status == 'archived') _archiveRevision++;
+        if (_showsArchives) _archiveRevision++;
         _error = null;
       });
       await _refresh();
@@ -418,6 +458,10 @@ class _BrancardagePageState extends State<BrancardagePage> {
   Widget _requestTile(Map<String, dynamic> r) {
     final d = r['data'] as Map<String, dynamic>;
     final destinations = _requestDestinations(d);
+    final status = r['assignment']['status'];
+    final contextLabel = _personal
+        ? _states[status]
+        : r['assignee_name'] ?? 'Sans affectation';
     return ListTile(
       selected: r['id'] == _selected,
       leading: Icon(
@@ -426,7 +470,7 @@ class _BrancardagePageState extends State<BrancardagePage> {
       ),
       title: Text('${r['reference'] ?? r['id']} · ${_requestTitle(d)}'),
       subtitle: Text(
-        '${d['origin']} → ${destinations.isEmpty ? 'Destination à préciser' : destinations.join(' · ')}\n${r['assignee_name'] ?? 'Sans affectation'}',
+        '${d['origin']} → ${destinations.isEmpty ? 'Destination à préciser' : destinations.join(' · ')}\n$contextLabel',
       ),
       isThreeLine: true,
       trailing: const Icon(Icons.chevron_right),
@@ -434,76 +478,339 @@ class _BrancardagePageState extends State<BrancardagePage> {
     );
   }
 
-  Widget _list() => Column(
-    children: [
-      Padding(
-        padding: const EdgeInsets.all(16),
-        child: TextField(
-          controller: _search,
-          decoration: const InputDecoration(
-            labelText: 'Rechercher un patient, un lieu ou une demande',
-            prefixIcon: Icon(Icons.search),
-            border: OutlineInputBorder(),
-          ),
-          onChanged: (_) {
-            _debounce?.cancel();
-            _debounce = Timer(const Duration(milliseconds: 350), () {
-              _offset = 0;
-              _refresh();
-            });
+  void _changeList(VoidCallback change) {
+    setState(() {
+      change();
+      _offset = 0;
+      _items = [];
+      _more = false;
+      _loading = true;
+    });
+    _refresh();
+  }
+
+  Widget _statusFilter(String status, String label) => ChoiceChip(
+    label: Text('$label (${_counts[status] ?? 0})'),
+    selected: _status == status,
+    avatar: Icon(Icons.circle, size: 12, color: _colors[status]),
+    onSelected: _busy
+        ? null
+        : (_) {
+            if (_status != status) _changeList(() => _status = status);
           },
-        ),
-      ),
-      if (_status == 'archived' && _api != null)
-        Expanded(
-          child: ArchiveList(
-            key: ValueKey((_generation, _archiveRevision)),
-            api: _api!,
-            query: _archiveQuery,
-            requestTile: _requestTile,
-          ),
-        )
-      else
-        Expanded(
-          child: _loading
-              ? const Center(child: CircularProgressIndicator())
-              : _items.isEmpty
-              ? const Center(child: Text('Aucune demande dans cet état.'))
-              : ListView.separated(
-                  itemCount: _items.length,
-                  separatorBuilder: (_, _) => const Divider(height: 1),
-                  itemBuilder: (context, index) {
-                    final r = _items[index] as Map<String, dynamic>;
-                    return _requestTile(r);
-                  },
-                ),
-        ),
-      if (_status != 'archived' && (_more || _offset > 0))
-        Row(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            TextButton(
-              onPressed: _offset == 0
-                  ? null
-                  : () {
-                      _offset -= 100;
-                      _refresh();
-                    },
-              child: const Text('Précédentes'),
+  );
+
+  String get _personalFilterLabel {
+    final states = _chosenStates;
+    if (setEquals(states, _defaultStates)) return 'Actives';
+    if (states.length == 1) return _states[states.single]!;
+    return '${states.length} états';
+  }
+
+  Future<void> _filterPersonal() async {
+    final states = {..._chosenStates};
+    final selected = await showDialog<Set<String>>(
+      context: context,
+      builder: (context) => StatefulBuilder(
+        builder: (context, update) => AlertDialog(
+          title: const Text('États des demandes'),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                for (final state in _availableStates)
+                  CheckboxListTile(
+                    title: Text(_states[state]!),
+                    value: states.contains(state),
+                    onChanged: (selected) => update(() {
+                      if (selected == true) {
+                        states.add(state);
+                      } else {
+                        states.remove(state);
+                      }
+                    }),
+                  ),
+              ],
             ),
+          ),
+          actions: [
             TextButton(
-              onPressed: !_more
-                  ? null
-                  : () {
-                      _offset += 100;
-                      _refresh();
-                    },
-              child: const Text('Suivantes'),
+              onPressed: () => Navigator.pop(context, _defaultStates),
+              child: const Text('Réinitialiser'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(context, states),
+              child: const Text('Appliquer'),
             ),
           ],
         ),
+      ),
+    );
+    if (mounted && selected != null) {
+      _changeList(() => _personalStates = selected);
+    }
+  }
+
+  Widget _scopeControls() => Padding(
+    padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Wrap(
+          spacing: 8,
+          runSpacing: 4,
+          children: [
+            PopupMenuButton<bool>(
+              tooltip: 'Choisir les demandes à afficher',
+              initialValue: _personal,
+              enabled: !_busy && _me != null,
+              onSelected: (personal) {
+                if (_personal != personal) {
+                  _changeList(() => _personal = personal);
+                }
+              },
+              itemBuilder: (context) => [
+                const PopupMenuItem(
+                  value: false,
+                  child: Text('Toutes les demandes'),
+                ),
+                PopupMenuItem(
+                  value: true,
+                  child: Text('Mes demandes (${_counts['mine'] ?? 0})'),
+                ),
+              ],
+              child: Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 8,
+                  vertical: 10,
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(_personal ? 'Mes demandes' : 'Toutes les demandes'),
+                    const Icon(Icons.arrow_drop_down),
+                  ],
+                ),
+              ),
+            ),
+            if (_personal)
+              OutlinedButton.icon(
+                onPressed: _busy ? null : _filterPersonal,
+                icon: const Icon(Icons.filter_list),
+                label: Text(_personalFilterLabel),
+              ),
+          ],
+        ),
+        if (_personal)
+          Text(
+            _manager ? 'Créées par moi ou affectées à moi' : 'Créées par moi',
+            style: Theme.of(context).textTheme.bodySmall,
+          ),
+      ],
+    ),
+  );
+
+  Widget _emptyList() {
+    if (!_personal) {
+      final filtered = _filters.parameters().isNotEmpty;
+      return Center(
+        child: filtered
+            ? Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Text('Aucune demande ne correspond à ces filtres.'),
+                  TextButton(
+                    onPressed: () =>
+                        _changeList(() => _filters = const RequestFilters()),
+                    child: const Text('Réinitialiser les filtres'),
+                  ),
+                ],
+              )
+            : const Text('Aucune demande dans cet état.'),
+      );
+    }
+    final hasFilters =
+        _search.text.trim().isNotEmpty ||
+        !setEquals(_chosenStates, _defaultStates);
+    final noPersonalRequests = _personalCounts.values.every(
+      (count) => count == 0,
+    );
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(
+              noPersonalRequests
+                  ? _manager
+                        ? 'Vous n’avez créé aucune demande et aucune ne vous est affectée.'
+                        : 'Vous n’avez créé aucune demande.'
+                  : hasFilters
+                  ? 'Aucune demande ne correspond à ces filtres.'
+                  : 'Vous n’avez aucune demande active.',
+              textAlign: TextAlign.center,
+            ),
+            if (hasFilters)
+              TextButton(
+                onPressed: () => _changeList(() {
+                  _search.clear();
+                  _personalStates = null;
+                }),
+                child: const Text('Réinitialiser les filtres'),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _activeList({bool nested = false}) => _loading
+      ? const Center(child: CircularProgressIndicator())
+      : _items.isEmpty
+      ? nested
+            ? const SizedBox.shrink()
+            : _emptyList()
+      : ListView.separated(
+          shrinkWrap: nested,
+          physics: nested ? const NeverScrollableScrollPhysics() : null,
+          itemCount: _items.length,
+          separatorBuilder: (_, _) => const Divider(height: 1),
+          itemBuilder: (context, index) =>
+              _requestTile(_items[index] as Map<String, dynamic>),
+        );
+
+  Widget _pagination() => Row(
+    mainAxisAlignment: MainAxisAlignment.center,
+    children: [
+      TextButton(
+        onPressed: _offset == 0
+            ? null
+            : () {
+                _offset -= 100;
+                _refresh();
+              },
+        child: const Text('Précédentes'),
+      ),
+      TextButton(
+        onPressed: !_more
+            ? null
+            : () {
+                _offset += 100;
+                _refresh();
+              },
+        child: const Text('Suivantes'),
+      ),
     ],
   );
+
+  Future<void> _openFilters() async {
+    final result = await chooseRequestFilters(
+      context,
+      _filters,
+      archived: _showsArchives,
+    );
+    if (mounted && result != null) {
+      _changeList(() => _filters = result);
+    }
+  }
+
+  Widget _list() {
+    final labels = _personal
+        ? const <String, String>{}
+        : _filters.labels(archived: _showsArchives);
+    return Column(
+      children: [
+        Padding(
+          padding: const EdgeInsets.all(16),
+          child: Row(
+            children: [
+              Expanded(
+                child: TextField(
+                  controller: _search,
+                  decoration: const InputDecoration(
+                    labelText: 'Rechercher un patient, un lieu ou une demande',
+                    prefixIcon: Icon(Icons.search),
+                    border: OutlineInputBorder(),
+                  ),
+                  onChanged: (_) {
+                    _debounce?.cancel();
+                    _debounce = Timer(const Duration(milliseconds: 350), () {
+                      _offset = 0;
+                      _refresh();
+                    });
+                  },
+                ),
+              ),
+              if (!_personal) ...[
+                const SizedBox(width: 8),
+                OutlinedButton.icon(
+                  onPressed: _busy ? null : _openFilters,
+                  icon: const Icon(Icons.filter_list),
+                  label: Text(
+                    labels.isEmpty ? 'Filtres' : 'Filtres (${labels.length})',
+                  ),
+                ),
+              ],
+            ],
+          ),
+        ),
+        if (labels.isNotEmpty)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+            child: Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: Wrap(
+                spacing: 6,
+                runSpacing: 4,
+                children: [
+                  for (final entry in labels.entries)
+                    InputChip(
+                      label: Text(entry.value),
+                      onDeleted: _busy
+                          ? null
+                          : () => _changeList(
+                              () => _filters = _filters.without(entry.key),
+                            ),
+                    ),
+                  TextButton(
+                    onPressed: _busy
+                        ? null
+                        : () => _changeList(
+                            () => _filters = const RequestFilters(),
+                          ),
+                    child: const Text('Réinitialiser'),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        if (_showsArchives && _api != null)
+          Expanded(
+            child: ArchiveList(
+              key: ValueKey((_generation, _archiveRevision, _personal)),
+              api: _api!,
+              query: _archiveQuery,
+              personal: _personal,
+              filters: _personal
+                  ? const {}
+                  : _filters.parameters(archived: true),
+              beforeArchives: [
+                if (_personal && _showsActive) _activeList(nested: true),
+                if (_personal && _showsActive && (_more || _offset > 0))
+                  _pagination(),
+              ],
+              requestTile: _requestTile,
+            ),
+          )
+        else ...[
+          Expanded(child: _activeList()),
+          if (_more || _offset > 0) _pagination(),
+        ],
+      ],
+    );
+  }
+
   Future<void> _deleteRequest() async {
     final id = _selected;
     final request = _detail;
@@ -810,42 +1117,29 @@ class _BrancardagePageState extends State<BrancardagePage> {
                     ),
                   ],
                 ),
-              Padding(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 16,
-                  vertical: 8,
-                ),
-                child: Align(
+              if (wide || _selected == null)
+                Align(
                   alignment: AlignmentDirectional.centerStart,
-                  child: Wrap(
-                    spacing: 8,
-                    runSpacing: 8,
-                    children: [
-                      for (final state in _states.entries)
-                        ChoiceChip(
-                          label: Text(
-                            '${state.value} (${_counts[state.key] ?? 0})',
-                          ),
-                          selected: _status == state.key,
-                          avatar: Icon(
-                            Icons.circle,
-                            size: 12,
-                            color: _colors[state.key],
-                          ),
-                          onSelected: _busy
-                              ? null
-                              : (_) {
-                                  setState(() {
-                                    _status = state.key;
-                                    _offset = 0;
-                                  });
-                                  _refresh();
-                                },
-                        ),
-                    ],
+                  child: _scopeControls(),
+                ),
+              if (!_personal)
+                Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 16,
+                    vertical: 8,
+                  ),
+                  child: Align(
+                    alignment: AlignmentDirectional.centerStart,
+                    child: Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      children: [
+                        for (final state in _states.entries)
+                          _statusFilter(state.key, state.value),
+                      ],
+                    ),
                   ),
                 ),
-              ),
               Expanded(
                 child: wide
                     ? Row(

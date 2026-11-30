@@ -10,10 +10,16 @@ class ArchiveList extends StatefulWidget {
     required this.api,
     required this.query,
     required this.requestTile,
+    this.personal = false,
+    this.filters = const {},
+    this.beforeArchives = const [],
   });
 
   final BrancardageApi api;
   final String query;
+  final bool personal;
+  final Map<String, String> filters;
+  final List<Widget> beforeArchives;
   final Widget Function(Map<String, dynamic>) requestTile;
 
   @override
@@ -67,9 +73,11 @@ class _ArchiveListState extends State<ArchiveList> {
   ]) {
     final query = Uri(
       queryParameters: {
+        ...widget.filters,
         'group': mode,
         'q': widget.query,
         'offset': offset.toString(),
+        if (widget.personal) 'mine': 'true',
         if (period != null) 'period': period,
       },
     ).query;
@@ -93,69 +101,76 @@ class _ArchiveListState extends State<ArchiveList> {
   Widget build(BuildContext context) {
     final mode = _mode;
     if (mode == null) return const Center(child: CircularProgressIndicator());
-    return Column(
+    final grouping = Padding(
+      padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+      child: Row(
+        children: [
+          Expanded(
+            child: DropdownButtonFormField<String>(
+              initialValue: mode,
+              isExpanded: true,
+              decoration: const InputDecoration(
+                labelText: 'Regrouper par',
+                border: OutlineInputBorder(),
+              ),
+              items: [
+                for (final entry in _modes.entries)
+                  DropdownMenuItem(value: entry.key, child: Text(entry.value)),
+              ],
+              onChanged: (value) {
+                if (value != null) _change(value);
+              },
+            ),
+          ),
+          IconButton(
+            tooltip: 'Actualiser les archives',
+            onPressed: () => setState(() => _revision++),
+            icon: const Icon(Icons.refresh),
+          ),
+        ],
+      ),
+    );
+    final results = _ArchivePage(
+      key: ValueKey((
+        mode,
+        widget.query,
+        _revision,
+        Uri(queryParameters: widget.filters).query,
+      )),
+      field: mode == 'flat' ? 'items' : 'groups',
+      load: (offset) => _load(mode, offset),
+      itemBuilder: (context, item, index) {
+        if (mode == 'flat') return widget.requestTile(item);
+        final period = item['period'] as String;
+        return ExpansionTile(
+          key: ValueKey(period),
+          title: Text(_label(mode, period)),
+          subtitle: Text("${item['count']} demande(s)"),
+          initiallyExpanded: index == 0,
+          children: [
+            _ArchivePage(
+              field: 'items',
+              load: (offset) => _load(mode, offset, period),
+              itemBuilder: (_, request, _) => widget.requestTile(request),
+            ),
+          ],
+        );
+      },
+    );
+    if (widget.beforeArchives.isEmpty) {
+      return Column(
+        children: [
+          grouping,
+          Expanded(child: ListView(children: [results])),
+        ],
+      );
+    }
+    return ListView(
       children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
-          child: Row(
-            children: [
-              Expanded(
-                child: DropdownButtonFormField<String>(
-                  initialValue: mode,
-                  isExpanded: true,
-                  decoration: const InputDecoration(
-                    labelText: 'Regrouper par',
-                    border: OutlineInputBorder(),
-                  ),
-                  items: [
-                    for (final entry in _modes.entries)
-                      DropdownMenuItem(
-                        value: entry.key,
-                        child: Text(entry.value),
-                      ),
-                  ],
-                  onChanged: (value) {
-                    if (value != null) _change(value);
-                  },
-                ),
-              ),
-              IconButton(
-                tooltip: 'Actualiser les archives',
-                onPressed: () => setState(() => _revision++),
-                icon: const Icon(Icons.refresh),
-              ),
-            ],
-          ),
-        ),
-        Expanded(
-          child: ListView(
-            children: [
-              _ArchivePage(
-                key: ValueKey((mode, widget.query, _revision)),
-                field: mode == 'flat' ? 'items' : 'groups',
-                load: (offset) => _load(mode, offset),
-                itemBuilder: (context, item, index) {
-                  if (mode == 'flat') return widget.requestTile(item);
-                  final period = item['period'] as String;
-                  return ExpansionTile(
-                    key: ValueKey(period),
-                    title: Text(_label(mode, period)),
-                    subtitle: Text("${item['count']} demande(s)"),
-                    initiallyExpanded: index == 0,
-                    children: [
-                      _ArchivePage(
-                        field: 'items',
-                        load: (offset) => _load(mode, offset, period),
-                        itemBuilder: (_, request, _) =>
-                            widget.requestTile(request),
-                      ),
-                    ],
-                  );
-                },
-              ),
-            ],
-          ),
-        ),
+        ...widget.beforeArchives,
+        const ListTile(title: Text('Archives')),
+        grouping,
+        results,
       ],
     );
   }
