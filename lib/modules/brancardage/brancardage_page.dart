@@ -1,4 +1,5 @@
 import 'package:flutter/foundation.dart';
+import 'package:matrix/matrix.dart' show Profile;
 import 'package:twake_chat/modules/brancardage/delete_confirmation.dart';
 import 'dart:async';
 import 'package:flutter/material.dart';
@@ -1182,29 +1183,28 @@ class _RequestCreator extends StatefulWidget {
 }
 
 class _RequestCreatorState extends State<_RequestCreator> {
-  late final Future<String?> _displayName = _findDisplayName();
+  late final Future<Profile?> _profile = _findProfile();
 
-  Future<String?> _findDisplayName() async {
-    final known = widget.knownName;
-    if (known != null && known.isNotEmpty && known != widget.userId) {
-      return known;
-    }
+  Future<Profile?> _findProfile() async {
     try {
-      final profile = await Matrix.of(
+      return await Matrix.of(
         context,
       ).client.getProfileFromUserId(widget.userId);
-      return profile.displayName;
     } catch (_) {
       return null;
     }
   }
 
   @override
-  Widget build(BuildContext context) => FutureBuilder<String?>(
-    future: _displayName,
+  Widget build(BuildContext context) => FutureBuilder<Profile?>(
+    future: _profile,
     builder: (context, snapshot) {
-      final name = snapshot.data?.trim();
-      final label = name?.isNotEmpty == true ? name! : widget.userId;
+      final knownName = widget.knownName?.trim();
+      final fallbackName = knownName == null || knownName.isEmpty
+          ? widget.userId
+          : knownName;
+      final name = snapshot.data?.displayName?.trim();
+      final label = name == null || name.isEmpty ? fallbackName : name;
       return Wrap(
         crossAxisAlignment: WrapCrossAlignment.center,
         children: [
@@ -1216,7 +1216,8 @@ class _RequestCreatorState extends State<_RequestCreator> {
                 userId: widget.userId,
                 outerContext: context,
                 readOnly: true,
-                fallbackName: label,
+                fallbackName: fallbackName,
+                profileFuture: _profile,
               ),
             ),
             child: Text(label),
