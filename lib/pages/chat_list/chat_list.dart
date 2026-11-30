@@ -421,8 +421,13 @@ class ChatListController extends State<ChatList>
   }
 
   Future<void> _trySync() async {
-    if (widget.adaptiveScaffoldBodyArgs is LoggedInBodyArgs ||
-        widget.adaptiveScaffoldBodyArgs is LoggedInOtherAccountBodyArgs) {
+    const deferDeviceVerification = bool.fromEnvironment(
+      'CHATPORTER_DEFER_DEVICE_VERIFICATION',
+    );
+    final justLoggedIn =
+        widget.adaptiveScaffoldBodyArgs is LoggedInBodyArgs ||
+        widget.adaptiveScaffoldBodyArgs is LoggedInOtherAccountBodyArgs;
+    if (justLoggedIn && !deferDeviceVerification) {
       _waitForFirstSyncAfterLogin();
     } else {
       _waitForFirstSync();

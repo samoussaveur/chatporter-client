@@ -1,3 +1,4 @@
+import 'package:twake_chat/modules/activity/activity_page.dart';
 import 'package:twake_chat/modules/administration/administration_page.dart';
 import 'package:twake_chat/di/global/get_it_initializer.dart';
 import 'package:twake_chat/presentation/widget_keys/widget_keys.dart';
@@ -47,6 +48,10 @@ class SettingsView extends StatelessWidget {
         child: ListView(
           key: SettingsKeys.listViewContent.key,
           children: <Widget>[
+            ActivityEntry(
+              key: ValueKey((ActivityEntry, controller.client)),
+              token: controller.client.accessToken,
+            ),
             AdministrationEntry(
               key: ObjectKey(controller.client),
               token: controller.client.accessToken,

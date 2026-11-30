@@ -52,3 +52,16 @@ transfers and transfer assistance. Admins and regulators can delete requests
 after two confirmations. The Administration entry in Settings is limited to
 admins. It manages roles and account lifecycle when the service is configured
 with a dedicated Synapse server. The Contacts tab includes the staff directory.
+
+## Activity dashboard
+
+Settings → Activité de brancardage is available to authorized administrators
+and regulators. The dashboard and Administration open as full-width pages with
+a back button to Settings. The activity dashboard filters aggregate volumes
+and lead times by date, request type, origin and destination. CSV and the web
+print report use server-filtered results.
+
+For a demo installation, compile with
+`--dart-define=CHATPORTER_DEFER_DEVICE_VERIFICATION=true` to open the
+application directly after signing in. Encrypted history still requires its
+keys, and device verification remains available from security settings.

@@ -43,7 +43,7 @@ class _AdministrationEntryState extends State<AdministrationEntry> {
             leading: const Icon(Icons.admin_panel_settings_outlined),
             title: const Text('Administration'),
             trailing: const Icon(Icons.chevron_right),
-            onTap: () => Navigator.of(context).push<void>(
+            onTap: () => Navigator.of(context, rootNavigator: true).push<void>(
               MaterialPageRoute(
                 builder: (_) => AdministrationPage(token: widget.token!),
               ),
@@ -319,7 +319,7 @@ class _AdministrationPageState extends State<AdministrationPage> {
     body: SafeArea(
       child: Center(
         child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 960),
+          constraints: const BoxConstraints(maxWidth: 1200),
           child: FutureBuilder<Map<String, dynamic>>(
             future: _result,
             builder: (context, snapshot) {
