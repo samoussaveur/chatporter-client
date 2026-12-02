@@ -4,6 +4,8 @@ Client Flutter fondé sur Twake Chat et Matrix. ChatPorter ajoute les demandes d
 
 Les prélèvements peuvent avoir plusieurs destinations sous une seule demande. L’identification patient est facultative pour les prélèvements et le transport de matériel.
 
+Dans **Réglages**, **Activité de brancardage** présente les volumes et délais agrégés, les flux par service et les exports pour les Admins et Régulateurs. **Administration** donne aux Admins accès aux comptes, à leur fiche, au journal et à l’état des services. Une fiche de demande permet d’ouvrir le profil de son créateur, de l’ajouter aux contacts ou de lui écrire.
+
 - [Fonctionnalités, droits et configuration](CHATPORTER.md)
 - [Service Rust et documentation API](https://github.com/samoussaveur/chatporter-service)
 - [Signaler un problème ChatPorter](https://github.com/samoussaveur/chatporter-client/issues)

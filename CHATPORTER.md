@@ -12,12 +12,14 @@ ChatPorter associe la messagerie Twake Chat fondée sur Matrix à la gestion des
 | Destinations | Une demande de prélèvement peut avoir un lieu de départ et plusieurs destinations ordonnées. Une seule affectation et une seule clôture. |
 | Suivi | Quatre états, échanges associés et référence stable de forme BR-HpC-{numéro}-JJ-MM-AAAA. Le numéro peut dépasser trois chiffres. |
 | Archives | Lecture seule jusqu’à la réouverture. Regroupement par jour, semaine, mois ou année. |
-| Activité de brancardage | Dans Réglages pour Admins et Régulateurs. Graphiques et délais collectifs, filtres temporels et géographiques, export CSV et impression PDF dans le navigateur. |
-| Administration | Dans Réglages pour les Admins. Rôles, utilisateurs, journal et état du service. Le cycle de vie des comptes requiert un Synapse dédié configuré côté service. |
+| Activité de brancardage | Réglages, pour Admins et Régulateurs. Quatre indicateurs, évolution de l’heure à l’année, comparaison de périodes, flux par départ, destination et trajet, ventilation par type, délais détaillés, CSV et rapport imprimable. Les volumes protégés restent masqués dans les exports. |
+| Administration | Réglages, pour les Admins. Comptes filtrables, fiche et protections, missions actives affectées, journal chronologique filtrable et état horodaté des services. Le cycle de vie des comptes requiert une habilitation Synapse côté service. |
 
-Sur grand écran, Activité et Administration occupent la largeur de la fenêtre. Sur écran étroit, leur contenu s’organise en une colonne.
+Sur grand écran, Activité et Administration utilisent toute la largeur disponible. Sur écran étroit, les filtres des comptes et du rapport s’ouvrent dans un panneau. La fiche de compte s’ouvre à droite sur ordinateur et dans une vue dédiée sur mobile.
 
-### Portée et filtres dans Brancardage
+#Depuis une demande, la fiche du créateur propose l’ajout aux contacts et l’ouverture d’une discussion privée. La vue Activité compte une demande à plusieurs destinations une seule fois dans le total, puis une fois par service distinct dans les flux.
+
+## Portée et filtres dans Brancardage
 
 **Toutes les demandes** est la vue initiale. En **Mes demandes**, un compte standard retrouve ses créations. Les Brancardiers, Régulateurs et Admins voient leurs créations et leurs affectations actives, avec une seule ligne par demande. Les trois états actifs sont sélectionnés par défaut et le filtre Archivé affiche les créations clôturées du compte.
 
