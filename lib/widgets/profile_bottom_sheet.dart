@@ -13,6 +13,9 @@ class ProfileBottomSheet extends StatelessWidget {
   final String userId;
   final BuildContext outerContext;
   final bool readOnly;
+  final bool compact;
+  final VoidCallback? onAddContact;
+  final VoidCallback? onSendMessage;
   final String? fallbackName;
   final Future<Profile?>? profileFuture;
 
@@ -20,6 +23,9 @@ class ProfileBottomSheet extends StatelessWidget {
     required this.userId,
     required this.outerContext,
     this.readOnly = false,
+    this.compact = false,
+    this.onAddContact,
+    this.onSendMessage,
     this.fallbackName,
     this.profileFuture,
     super.key,
@@ -39,6 +45,7 @@ class ProfileBottomSheet extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final compactLayout = compact || readOnly;
     return SafeArea(
       child: FutureBuilder<Profile?>(
         future:
@@ -51,7 +58,7 @@ class ProfileBottomSheet extends StatelessWidget {
               ? fallbackName
               : displayName;
           final appBar = AppBar(
-            primary: !readOnly,
+            primary: !compactLayout,
             leading: CloseButton(
               onPressed: Navigator.of(context, rootNavigator: false).pop,
             ),
@@ -66,7 +73,7 @@ class ProfileBottomSheet extends StatelessWidget {
               subtitle: Text(userId, style: const TextStyle(fontSize: 12)),
             ),
             actions: [
-              if (!readOnly)
+              if (!compactLayout)
                 Padding(
                   padding: const EdgeInsets.all(8.0),
                   child: OutlinedButton.icon(
@@ -78,7 +85,7 @@ class ProfileBottomSheet extends StatelessWidget {
             ],
           );
           final body = ListView(
-            shrinkWrap: readOnly,
+            shrinkWrap: compactLayout,
             children: [
               Center(
                 child: Padding(
@@ -91,7 +98,7 @@ class ProfileBottomSheet extends StatelessWidget {
                   ),
                 ),
               ),
-              if (!readOnly)
+              if (!compactLayout)
                 Container(
                   width: double.infinity,
                   padding: const EdgeInsets.all(12),
@@ -101,10 +108,33 @@ class ProfileBottomSheet extends StatelessWidget {
                     icon: const Icon(Icons.send_outlined),
                   ),
                 ),
+              if (!readOnly && (onAddContact != null || onSendMessage != null))
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 12),
+                  child: Wrap(
+                    alignment: WrapAlignment.center,
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: [
+                      if (onAddContact != null)
+                        OutlinedButton.icon(
+                          onPressed: onAddContact,
+                          icon: const Icon(Icons.person_add_outlined),
+                          label: Text(L10n.of(context)!.addToContacts),
+                        ),
+                      if (onSendMessage != null)
+                        FilledButton.icon(
+                          onPressed: onSendMessage,
+                          icon: const Icon(Icons.send_outlined),
+                          label: Text(L10n.of(context)!.sendAMessage),
+                        ),
+                    ],
+                  ),
+                ),
               const SizedBox(height: 8),
             ],
           );
-          if (readOnly) {
+          if (compactLayout) {
             return Column(
               mainAxisSize: MainAxisSize.min,
               children: [

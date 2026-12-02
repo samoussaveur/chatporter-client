@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:matrix/matrix.dart' show Profile;
+import 'package:twake_chat/generated/l10n/app_localizations.dart';
 import 'package:twake_chat/widgets/profile_bottom_sheet.dart';
 
 void main() {
@@ -30,11 +31,35 @@ void main() {
     expect(find.text('Soignant de recette'), findsOneWidget);
     expect(find.text('@soignant:chatporter.test'), findsOneWidget);
   });
+  testWidgets('La fiche compacte expose les actions fournies', (tester) async {
+    var added = false;
+    var sent = false;
+    await showCreatorProfile(
+      tester,
+      null,
+      readOnly: false,
+      onAddContact: () => added = true,
+      onSendMessage: () => sent = true,
+    );
+    await tester.tap(find.text('Ajouter aux contacts'));
+    await tester.tap(find.text('Envoyer un message'));
+    expect(added, isTrue);
+    expect(sent, isTrue);
+  });
 }
 
-Future<void> showCreatorProfile(WidgetTester tester, Profile? profile) async {
+Future<void> showCreatorProfile(
+  WidgetTester tester,
+  Profile? profile, {
+  bool readOnly = true,
+  VoidCallback? onAddContact,
+  VoidCallback? onSendMessage,
+}) async {
   await tester.pumpWidget(
     MaterialApp(
+      locale: const Locale("fr"),
+      localizationsDelegates: L10n.localizationsDelegates,
+      supportedLocales: L10n.supportedLocales,
       home: Builder(
         builder: (context) => Scaffold(
           body: TextButton(
@@ -43,7 +68,10 @@ Future<void> showCreatorProfile(WidgetTester tester, Profile? profile) async {
               builder: (_) => ProfileBottomSheet(
                 userId: '@soignant:chatporter.test',
                 outerContext: context,
-                readOnly: true,
+                readOnly: readOnly,
+                compact: true,
+                onAddContact: onAddContact,
+                onSendMessage: onSendMessage,
                 fallbackName: 'Soignant de recette',
                 profileFuture: Future.value(profile),
               ),

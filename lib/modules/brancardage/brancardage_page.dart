@@ -3,6 +3,9 @@ import 'package:matrix/matrix.dart' show Profile;
 import 'package:twake_chat/modules/brancardage/delete_confirmation.dart';
 import 'dart:async';
 import 'package:flutter/material.dart';
+import 'package:twake_chat/pages/contacts_tab/widgets/add_contact/add_contact_dialog.dart';
+import 'package:twake_chat/presentation/mixins/go_to_direct_chat_mixin.dart';
+import 'package:twake_chat/presentation/model/search/presentation_search.dart';
 import 'package:twake_chat/utils/adaptive_bottom_sheet.dart';
 import 'package:twake_chat/widgets/matrix.dart';
 import 'package:twake_chat/widgets/profile_bottom_sheet.dart';
@@ -1182,7 +1185,10 @@ class _RequestCreator extends StatefulWidget {
   State<_RequestCreator> createState() => _RequestCreatorState();
 }
 
-class _RequestCreatorState extends State<_RequestCreator> {
+enum _CreatorProfileAction { addContact, sendMessage }
+
+class _RequestCreatorState extends State<_RequestCreator>
+    with GoToDraftChatMixin {
   late final Future<Profile?> _profile = _findProfile();
 
   Future<Profile?> _findProfile() async {
@@ -1192,6 +1198,49 @@ class _RequestCreatorState extends State<_RequestCreator> {
       ).client.getProfileFromUserId(widget.userId);
     } catch (_) {
       return null;
+    }
+  }
+
+  Future<void> _openProfile(String label, String fallbackName) async {
+    final isSelf = Matrix.of(context).client.userID == widget.userId;
+    final action = await showAdaptiveBottomSheet<_CreatorProfileAction>(
+      context: context,
+      isScrollControlled: true,
+      builder: (sheetContext) => ProfileBottomSheet(
+        userId: widget.userId,
+        outerContext: context,
+        compact: true,
+        fallbackName: fallbackName,
+        profileFuture: _profile,
+        onAddContact: isSelf
+            ? null
+            : () =>
+                  Navigator.pop(sheetContext, _CreatorProfileAction.addContact),
+        onSendMessage: isSelf
+            ? null
+            : () => Navigator.pop(
+                sheetContext,
+                _CreatorProfileAction.sendMessage,
+              ),
+      ),
+    );
+    if (!mounted || action == null) return;
+
+    if (action == _CreatorProfileAction.addContact) {
+      await showAddContactDialog(
+        context,
+        matrixId: widget.userId,
+        displayName: label,
+      );
+    } else {
+      onContactTap(
+        context: context,
+        path: 'rooms',
+        contactPresentationSearch: ContactPresentationSearch(
+          matrixId: widget.userId,
+          displayName: label,
+        ),
+      );
     }
   }
 
@@ -1210,16 +1259,7 @@ class _RequestCreatorState extends State<_RequestCreator> {
         children: [
           const Text('Créée par'),
           TextButton(
-            onPressed: () => showAdaptiveBottomSheet<void>(
-              context: context,
-              builder: (_) => ProfileBottomSheet(
-                userId: widget.userId,
-                outerContext: context,
-                readOnly: true,
-                fallbackName: fallbackName,
-                profileFuture: _profile,
-              ),
-            ),
+            onPressed: () => _openProfile(label, fallbackName),
             child: Text(label),
           ),
         ],
