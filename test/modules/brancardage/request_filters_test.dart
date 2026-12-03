@@ -7,32 +7,29 @@ void main() {
     'Les paramètres combinent les critères et gardent les dates civiles',
     () {
       final filters = RequestFilters(
-        origin: 'origine-fictive',
-        destination: 'destination-fictive',
+        origin: const {'origine-fictive', 'autre-origine'},
+        destination: const {'destination-fictive'},
         kinds: const {'specimen', 'equipment'},
         timing: 'scheduled',
         period: DateTimeRange(
           start: DateTime(2026, 11, 24),
           end: DateTime(2026, 11, 30),
         ),
-        byAppointment: true,
       );
       expect(filters.parameters(), {
-        'origin': 'origine-fictive',
+        'origin': 'origine-fictive,autre-origine',
         'destination': 'destination-fictive',
         'kinds': 'specimen,equipment',
         'timing': 'scheduled',
         'from': '2026-11-24',
         'to': '2026-11-30',
-        'sort': 'appointment',
       });
-      expect(filters.parameters(archived: true).containsKey('sort'), isFalse);
       expect(
         filters.without('destination').parameters().containsKey('destination'),
         isFalse,
       );
       expect(
-        filters.without('timing').parameters().containsKey('sort'),
+        filters.without('timing').parameters().containsKey('timing'),
         isFalse,
       );
     },

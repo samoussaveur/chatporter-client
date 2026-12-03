@@ -12,6 +12,7 @@ class ArchiveList extends StatefulWidget {
     required this.requestTile,
     this.personal = false,
     this.filters = const {},
+    this.scrollKey,
     this.beforeArchives = const [],
   });
 
@@ -19,6 +20,7 @@ class ArchiveList extends StatefulWidget {
   final String query;
   final bool personal;
   final Map<String, String> filters;
+  final Key? scrollKey;
   final List<Widget> beforeArchives;
   final Widget Function(Map<String, dynamic>) requestTile;
 
@@ -138,6 +140,7 @@ class _ArchiveListState extends State<ArchiveList> {
         Uri(queryParameters: widget.filters).query,
       )),
       field: mode == 'flat' ? 'items' : 'groups',
+      showTotal: true,
       load: (offset) => _load(mode, offset),
       itemBuilder: (context, item, index) {
         if (mode == 'flat') return widget.requestTile(item);
@@ -161,11 +164,14 @@ class _ArchiveListState extends State<ArchiveList> {
       return Column(
         children: [
           grouping,
-          Expanded(child: ListView(children: [results])),
+          Expanded(
+            child: ListView(key: widget.scrollKey, children: [results]),
+          ),
         ],
       );
     }
     return ListView(
+      key: widget.scrollKey,
       children: [
         ...widget.beforeArchives,
         const ListTile(title: Text('Archives')),
@@ -182,9 +188,11 @@ class _ArchivePage extends StatefulWidget {
     required this.field,
     required this.load,
     required this.itemBuilder,
+    this.showTotal = false,
   });
 
   final String field;
+  final bool showTotal;
   final Future<Map<String, dynamic>> Function(int offset) load;
   final Widget Function(BuildContext, Map<String, dynamic>, int) itemBuilder;
 
@@ -196,6 +204,7 @@ class _ArchivePageState extends State<_ArchivePage> {
   final _items = <Map<String, dynamic>>[];
   bool _more = true, _loading = false;
   String? _error;
+  int? _total;
 
   @override
   void initState() {
@@ -217,6 +226,7 @@ class _ArchivePageState extends State<_ArchivePage> {
           (page[widget.field] as List).cast<Map<String, dynamic>>(),
         );
         _more = page['more'] == true;
+        _total ??= (page['total'] as num?)?.toInt();
       });
     } catch (error) {
       if (mounted) {
@@ -235,6 +245,11 @@ class _ArchivePageState extends State<_ArchivePage> {
   Widget build(BuildContext context) => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
+      if (widget.showTotal && _total != null)
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+          child: Text('$_total archive${_total == 1 ? '' : 's'}'),
+        ),
       for (var i = 0; i < _items.length; i++)
         widget.itemBuilder(context, _items[i], i),
       if (_loading)

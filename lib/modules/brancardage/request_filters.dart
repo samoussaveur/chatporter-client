@@ -10,37 +10,66 @@ final _services = {
       place['id']!: place['name']!,
 };
 
+enum RequestOrder {
+  newest('Plus récentes'),
+  oldest('Plus anciennes'),
+  appointment('Par rendez-vous');
+
+  const RequestOrder(this.label);
+  final String label;
+}
+
+final _imagingServices = {
+  for (final id in [
+    'SVC-URG-RAD',
+    'SVC-RAD',
+    'SVC-SCAN',
+    'SVC-MAMMO',
+    'SVC-IRM',
+    'SVC-ECHO',
+    'SVC-ECHO-DOP',
+  ])
+    if (_services.containsKey(id)) id,
+};
+
+String _serviceLabel(Set<String> ids) {
+  if (ids.isEmpty) return 'Tous les services';
+  if (_imagingServices.isNotEmpty &&
+      ids.length == _imagingServices.length &&
+      ids.containsAll(_imagingServices)) {
+    return 'Imagerie';
+  }
+  return ids.map((id) => _services[id] ?? id).join(', ');
+}
+
 class RequestFilters {
   const RequestFilters({
-    this.origin,
-    this.destination,
+    this.origin = const {},
+    this.destination = const {},
     this.kinds = const {},
     this.timing,
     this.period,
-    this.byAppointment = false,
   });
 
-  final String? origin, destination, timing;
-  final Set<String> kinds;
+  final Set<String> origin, destination, kinds;
+  final String? timing;
   final DateTimeRange? period;
-  final bool byAppointment;
 
-  Map<String, String> parameters({bool archived = false}) => {
-    if (origin != null) 'origin': origin!,
-    if (destination != null) 'destination': destination!,
+  Map<String, String> parameters() => {
+    if (origin.isNotEmpty) 'origin': origin.join(','),
+    if (destination.isNotEmpty) 'destination': destination.join(','),
     if (kinds.isNotEmpty) 'kinds': kinds.join(','),
     if (timing != null) 'timing': timing!,
     if (period case final range?) ...{
       'from': DateFormat('yyyy-MM-dd').format(range.start),
       'to': DateFormat('yyyy-MM-dd').format(range.end),
     },
-    if (byAppointment && !archived) 'sort': 'appointment',
   };
 
-  Map<String, String> labels({required bool archived}) => {
-    if (origin != null) 'origin': 'Origine : ${_services[origin]}',
-    if (destination != null)
-      'destination': 'Destination : ${_services[destination]}',
+  Map<String, String> get labels => {
+    if (origin.isNotEmpty) 'origin': 'Départ : ${_serviceLabel(origin)}',
+    if (destination.isNotEmpty)
+      'destination': 'Destination : ${_serviceLabel(destination)}',
     if (kinds.isNotEmpty)
       'kinds': kinds.length == 1
           ? TransportRequestType.values
@@ -48,18 +77,16 @@ class RequestFilters {
                 .label
           : '${kinds.length} types',
     if (timing != null)
-      'timing': timing == 'scheduled' ? 'Programmé' : 'Immédiat',
+      'timing': timing == 'scheduled' ? 'Rendez-vous programmé' : 'Immédiat',
     if (period case final range?) 'period': _periodLabel(range),
-    if (byAppointment && !archived) 'sort': 'Heure de rendez-vous',
   };
 
   RequestFilters without(String key) => RequestFilters(
-    origin: key == 'origin' ? null : origin,
-    destination: key == 'destination' ? null : destination,
+    origin: key == 'origin' ? const {} : origin,
+    destination: key == 'destination' ? const {} : destination,
     kinds: key == 'kinds' ? const {} : kinds,
     timing: key == 'timing' ? null : timing,
     period: key == 'period' ? null : period,
-    byAppointment: key != 'sort' && key != 'timing' && byAppointment,
   );
 }
 
@@ -105,30 +132,44 @@ class _FilterEditor extends StatefulWidget {
 }
 
 class _FilterEditorState extends State<_FilterEditor> {
-  late String? _origin = widget.filters.origin;
-  late String? _destination = widget.filters.destination;
+  late Set<String> _origin = widget.filters.origin;
+  late Set<String> _destination = widget.filters.destination;
   late String? _timing = widget.filters.timing;
   late final _kinds = {...widget.filters.kinds};
   late DateTimeRange? _period = widget.filters.period;
-  late bool _byAppointment = widget.filters.byAppointment;
 
   Widget _service(
     String label,
-    String? selected,
-    ValueChanged<String?> change,
-  ) => LayoutBuilder(
-    builder: (context, constraints) => DropdownMenu<String>(
-      width: constraints.maxWidth,
-      initialSelection: selected ?? '',
-      label: Text(label),
-      requestFocusOnTap: true,
-      enableFilter: true,
-      dropdownMenuEntries: [
-        const DropdownMenuEntry(value: '', label: 'Tous les services'),
-        for (final service in _services.entries)
-          DropdownMenuEntry(value: service.key, label: service.value),
-      ],
-      onSelected: (id) => change(id == '' ? null : id),
+    Set<String> selected,
+    ValueChanged<Set<String>> change,
+  ) => OutlinedButton(
+    onPressed: () async {
+      final result = await showDialog<Set<String>>(
+        context: context,
+        builder: (_) => _ServicesDialog(label: label, initial: selected),
+      );
+      if (mounted && result != null) setState(() => change(result));
+    },
+    child: Padding(
+      padding: const EdgeInsets.symmetric(vertical: 8),
+      child: Row(
+        children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(label),
+                Text(
+                  _serviceLabel(selected),
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ],
+            ),
+          ),
+          const Icon(Icons.arrow_drop_down),
+        ],
+      ),
     ),
   );
 
@@ -169,9 +210,38 @@ class _FilterEditorState extends State<_FilterEditor> {
         child: ListView(
           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
           children: [
-            _service('Origine', _origin, (id) => _origin = id),
-            const SizedBox(height: 12),
-            _service('Destination', _destination, (id) => _destination = id),
+            const Text('Trajet'),
+            const SizedBox(height: 8),
+            LayoutBuilder(
+              builder: (context, constraints) {
+                final departure = _service(
+                  'Lieu de départ',
+                  _origin,
+                  (ids) => _origin = ids,
+                );
+                final destination = _service(
+                  'Destination',
+                  _destination,
+                  (ids) => _destination = ids,
+                );
+                if (MediaQuery.sizeOf(context).width < 720) {
+                  return Column(
+                    children: [
+                      departure,
+                      const SizedBox(height: 8),
+                      destination,
+                    ],
+                  );
+                }
+                return Row(
+                  children: [
+                    Expanded(child: departure),
+                    const SizedBox(width: 8),
+                    Expanded(child: destination),
+                  ],
+                );
+              },
+            ),
             const SizedBox(height: 16),
             const Text('Type de demande'),
             const SizedBox(height: 8),
@@ -197,27 +267,21 @@ class _FilterEditorState extends State<_FilterEditor> {
             DropdownButtonFormField<String>(
               initialValue: _timing ?? '',
               decoration: const InputDecoration(
-                labelText: 'Délai',
+                labelText: 'Horaire de transport',
                 border: OutlineInputBorder(),
               ),
               items: const [
                 DropdownMenuItem(value: '', child: Text('Tous les délais')),
                 DropdownMenuItem(value: 'immediate', child: Text('Immédiat')),
-                DropdownMenuItem(value: 'scheduled', child: Text('Programmé')),
+                DropdownMenuItem(
+                  value: 'scheduled',
+                  child: Text('Rendez-vous programmé'),
+                ),
               ],
               onChanged: (value) => setState(() {
                 _timing = value == '' ? null : value;
-                if (_timing != 'scheduled') _byAppointment = false;
               }),
             ),
-            if (_timing == 'scheduled' && !widget.archived)
-              CheckboxListTile(
-                contentPadding: EdgeInsets.zero,
-                title: const Text('Trier par heure de rendez-vous'),
-                value: _byAppointment,
-                onChanged: (value) =>
-                    setState(() => _byAppointment = value == true),
-              ),
             const SizedBox(height: 16),
             Text(
               widget.archived ? 'Période de clôture' : 'Période de création',
@@ -268,7 +332,6 @@ class _FilterEditorState extends State<_FilterEditor> {
                     kinds: Set.unmodifiable(_kinds),
                     timing: _timing,
                     period: _period,
-                    byAppointment: _byAppointment,
                   ),
                 ),
                 child: const Text('Appliquer'),
@@ -279,4 +342,115 @@ class _FilterEditorState extends State<_FilterEditor> {
       ),
     ],
   );
+}
+
+class _ServicesDialog extends StatefulWidget {
+  const _ServicesDialog({required this.label, required this.initial});
+
+  final String label;
+  final Set<String> initial;
+
+  @override
+  State<_ServicesDialog> createState() => _ServicesDialogState();
+}
+
+class _ServicesDialogState extends State<_ServicesDialog> {
+  late final _selection = {...widget.initial};
+  String _query = '';
+
+  @override
+  Widget build(BuildContext context) {
+    final results =
+        _services.entries
+            .where(
+              (service) => normalizeLocation(service.value).contains(_query),
+            )
+            .toList()
+          ..sort(
+            (a, b) => normalizeLocation(
+              a.value,
+            ).compareTo(normalizeLocation(b.value)),
+          );
+    final imagingCount = _selection.intersection(_imagingServices).length;
+    return AlertDialog(
+      title: Text(widget.label),
+      content: SizedBox(
+        width: 420,
+        height: 410,
+        child: Column(
+          children: [
+            TextField(
+              decoration: const InputDecoration(
+                labelText: 'Rechercher un service',
+                prefixIcon: Icon(Icons.search),
+              ),
+              onChanged: (value) =>
+                  setState(() => _query = normalizeLocation(value.trim())),
+            ),
+            Expanded(
+              child: ListView(
+                children: [
+                  if (_imagingServices.isNotEmpty &&
+                      'imagerie'.contains(_query))
+                    CheckboxListTile(
+                      title: const Text('Imagerie'),
+                      subtitle: Text(_serviceLabelForGroup()),
+                      tristate: true,
+                      value: imagingCount == 0
+                          ? false
+                          : imagingCount == _imagingServices.length
+                          ? true
+                          : null,
+                      onChanged: (_) => setState(() {
+                        if (imagingCount == _imagingServices.length) {
+                          _selection.removeAll(_imagingServices);
+                        } else {
+                          _selection.addAll(_imagingServices);
+                        }
+                      }),
+                    ),
+                  for (final service in results)
+                    CheckboxListTile(
+                      title: Text(service.value),
+                      value: _selection.contains(service.key),
+                      onChanged: (checked) => setState(() {
+                        if (checked == true) {
+                          _selection.add(service.key);
+                        } else {
+                          _selection.remove(service.key);
+                        }
+                      }),
+                    ),
+                  if (results.isEmpty &&
+                      (_imagingServices.isEmpty ||
+                          !'imagerie'.contains(_query)))
+                    const ListTile(title: Text('Aucun service correspondant.')),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: _selection.isEmpty
+              ? null
+              : () => setState(_selection.clear),
+          child: const Text('Tout effacer'),
+        ),
+        FilledButton(
+          onPressed: () =>
+              Navigator.pop(context, Set<String>.unmodifiable(_selection)),
+          child: Text(
+            _selection.isEmpty
+                ? 'Tous les services'
+                : 'Valider (${_selection.length})',
+          ),
+        ),
+      ],
+    );
+  }
+
+  String _serviceLabelForGroup() =>
+      _imagingServices.map((id) => _services[id]!).join(', ');
 }

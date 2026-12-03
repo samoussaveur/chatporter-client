@@ -91,6 +91,14 @@ class _BrancardagePageState extends State<BrancardagePage> {
   String _status = 'waiting';
   bool _personal = false;
   RequestFilters _filters = const RequestFilters();
+  RequestOrder _order = RequestOrder.newest;
+  int? _resultCount;
+  int _listRevision = 0;
+  bool get _scheduledOnly => !_personal && _filters.timing == 'scheduled';
+  RequestOrder get _effectiveOrder =>
+      !_scheduledOnly && _order == RequestOrder.appointment
+      ? RequestOrder.newest
+      : _order;
   Set<String>? _personalStates;
   Map<String, dynamic> _personalCounts = {};
 
@@ -129,6 +137,9 @@ class _BrancardagePageState extends State<BrancardagePage> {
     _personal = false;
     _personalStates = null;
     _filters = const RequestFilters();
+    _order = RequestOrder.newest;
+    _resultCount = null;
+    _listRevision++;
     _personalCounts = {};
     _status = 'waiting';
     _offset = 0;
@@ -173,7 +184,9 @@ class _BrancardagePageState extends State<BrancardagePage> {
           if (personal)
             'states': states.where((state) => state != 'archived').join(',')
           else
-            ..._filters.parameters(archived: status == 'archived'),
+            ..._filters.parameters(),
+          if (status != 'archived' && _effectiveOrder != RequestOrder.newest)
+            'sort': _effectiveOrder.name,
         },
       ).query;
       final list = await _api!.call('requests?$query');
@@ -196,6 +209,7 @@ class _BrancardagePageState extends State<BrancardagePage> {
             (list['personal_counts'] as Map<String, dynamic>?) ?? {};
 
         _more = list['more'] == true;
+        _resultCount = (list['total'] as num?)?.toInt();
         _detail = detail;
         _loading = false;
         _error = null;
@@ -215,16 +229,14 @@ class _BrancardagePageState extends State<BrancardagePage> {
     }
   }
 
-  Future<void> _select(String id) async {
+  Future<void> _select(String? id) async {
     if (_busy) return;
     if (_message.text.isNotEmpty && id != _selected) {
       final discard = await showDialog<bool>(
         context: context,
         builder: (context) => AlertDialog(
           title: const Text('Message non envoyé'),
-          content: const Text(
-            'Abandonner ce brouillon pour ouvrir une autre demande ?',
-          ),
+          content: const Text('Abandonner le message en cours de rédaction ?'),
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(context, false),
@@ -465,9 +477,16 @@ class _BrancardagePageState extends State<BrancardagePage> {
     final d = r['data'] as Map<String, dynamic>;
     final destinations = _requestDestinations(d);
     final status = r['assignment']['status'];
-    final contextLabel = _personal
-        ? _states[status]
-        : r['assignee_name'] ?? 'Sans affectation';
+    final destination = destinations.firstOrNull ?? 'Destination à préciser';
+    final extra = destinations.length - 1;
+    final assignee = r['assignee_name'] as String?;
+    final stateLabel = [
+      _states[status] ?? status,
+      if (!_personal && assignee != null) assignee,
+    ].join(' · ');
+    final destinationsLabel = extra > 0
+        ? '$destination +$extra destination${extra == 1 ? '' : 's'}'
+        : destination;
     return ListTile(
       selected: r['id'] == _selected,
       leading: Icon(
@@ -475,9 +494,7 @@ class _BrancardagePageState extends State<BrancardagePage> {
         color: _colors[r['assignment']['status']],
       ),
       title: Text('${r['reference'] ?? r['id']} · ${_requestTitle(d)}'),
-      subtitle: Text(
-        '${d['origin']} → ${destinations.isEmpty ? 'Destination à préciser' : destinations.join(' · ')}\n$contextLabel',
-      ),
+      subtitle: Text('${d['origin']} → $destinationsLabel\n$stateLabel'),
       isThreeLine: true,
       trailing: const Icon(Icons.chevron_right),
       onTap: () => _select(r['id'] as String),
@@ -489,6 +506,8 @@ class _BrancardagePageState extends State<BrancardagePage> {
       change();
       _offset = 0;
       _items = [];
+      _resultCount = null;
+      _listRevision++;
       _more = false;
       _loading = true;
     });
@@ -557,7 +576,7 @@ class _BrancardagePageState extends State<BrancardagePage> {
     }
   }
 
-  Widget _scopeControls() => Padding(
+  Widget _scopeControls({required bool compact}) => Padding(
     padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -585,18 +604,13 @@ class _BrancardagePageState extends State<BrancardagePage> {
                   child: Text('Mes demandes (${_counts['mine'] ?? 0})'),
                 ),
               ],
-              child: Padding(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 8,
-                  vertical: 10,
-                ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(_personal ? 'Mes demandes' : 'Toutes les demandes'),
-                    const Icon(Icons.arrow_drop_down),
-                  ],
-                ),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: _menuFace(
+                icon: Icons.view_list_outlined,
+                label: _personal ? 'Mes demandes' : 'Toutes les demandes',
+                selected: _personal,
               ),
             ),
             if (_personal)
@@ -604,7 +618,33 @@ class _BrancardagePageState extends State<BrancardagePage> {
                 onPressed: _busy ? null : _filterPersonal,
                 icon: const Icon(Icons.filter_list),
                 label: Text(_personalFilterLabel),
-              ),
+              )
+            else if (compact)
+              PopupMenuButton<String>(
+                tooltip: 'Choisir un état',
+                initialValue: _status,
+                enabled: !_busy,
+                onSelected: (state) {
+                  if (_status != state) _changeList(() => _status = state);
+                },
+                itemBuilder: (_) => [
+                  for (final entry in _states.entries)
+                    PopupMenuItem(
+                      value: entry.key,
+                      child: Text(
+                        '${entry.value} (${_counts[entry.key] ?? 0})',
+                      ),
+                    ),
+                ],
+                child: _menuFace(
+                  icon: Icons.circle,
+                  iconColor: _colors[_status],
+                  label: '${_states[_status]} (${_counts[_status] ?? 0})',
+                ),
+              )
+            else if (!_personal)
+              for (final state in _states.entries)
+                _statusFilter(state.key, state.value),
           ],
         ),
         if (_personal)
@@ -615,6 +655,37 @@ class _BrancardagePageState extends State<BrancardagePage> {
       ],
     ),
   );
+
+  Widget _menuFace({
+    IconData? icon,
+    Color? iconColor,
+    required String label,
+    bool selected = false,
+    bool outlined = true,
+  }) {
+    final colors = Theme.of(context).colorScheme;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+      constraints: const BoxConstraints(minHeight: 40),
+      decoration: BoxDecoration(
+        color: selected ? colors.secondaryContainer : colors.surface,
+        border: outlined ? Border.all(color: colors.outlineVariant) : null,
+        borderRadius: BorderRadius.circular(10),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (icon != null) ...[
+            Icon(icon, size: iconColor == null ? 16 : 10, color: iconColor),
+            const SizedBox(width: 6),
+          ],
+          Flexible(child: Text(label, overflow: TextOverflow.ellipsis)),
+          const SizedBox(width: 4),
+          const Icon(Icons.expand_more, size: 16),
+        ],
+      ),
+    );
+  }
 
   Widget _emptyList() {
     if (!_personal) {
@@ -678,6 +749,9 @@ class _BrancardagePageState extends State<BrancardagePage> {
             ? const SizedBox.shrink()
             : _emptyList()
       : ListView.separated(
+          key: nested
+              ? null
+              : PageStorageKey((_account, _listRevision, _offset)),
           shrinkWrap: nested,
           physics: nested ? const NeverScrollableScrollPhysics() : null,
           itemCount: _items.length,
@@ -721,44 +795,81 @@ class _BrancardagePageState extends State<BrancardagePage> {
     }
   }
 
-  Widget _list() {
-    final labels = _personal
-        ? const <String, String>{}
-        : _filters.labels(archived: _showsArchives);
+  Widget _list({required bool compact}) {
+    final labels = _personal ? const <String, String>{} : _filters.labels;
+    final search = TextField(
+      controller: _search,
+      decoration: const InputDecoration(
+        labelText: 'Rechercher',
+        hintText: 'Patient, lieu ou demande',
+        prefixIcon: Icon(Icons.search),
+        border: OutlineInputBorder(),
+        isDense: true,
+      ),
+      onChanged: (_) {
+        _debounce?.cancel();
+        _debounce = Timer(const Duration(milliseconds: 350), () {
+          _changeList(() {});
+        });
+      },
+    );
+    final filters = OutlinedButton.icon(
+      onPressed: _busy ? null : _openFilters,
+      icon: const Icon(Icons.tune, size: 18),
+      label: Text(labels.isEmpty ? 'Filtres' : 'Filtres (${labels.length})'),
+      style: OutlinedButton.styleFrom(
+        minimumSize: const Size(0, 40),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+      ),
+    );
     return Column(
       children: [
         Padding(
-          padding: const EdgeInsets.all(16),
-          child: Row(
-            children: [
-              Expanded(
-                child: TextField(
-                  controller: _search,
-                  decoration: const InputDecoration(
-                    labelText: 'Rechercher un patient, un lieu ou une demande',
-                    prefixIcon: Icon(Icons.search),
-                    border: OutlineInputBorder(),
-                  ),
-                  onChanged: (_) {
-                    _debounce?.cancel();
-                    _debounce = Timer(const Duration(milliseconds: 350), () {
-                      _offset = 0;
-                      _refresh();
-                    });
-                  },
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
+          child: compact || _personal
+              ? search
+              : Row(
+                  children: [
+                    Expanded(child: search),
+                    const SizedBox(width: 8),
+                    filters,
+                  ],
                 ),
-              ),
-              if (!_personal) ...[
-                const SizedBox(width: 8),
-                OutlinedButton.icon(
-                  onPressed: _busy ? null : _openFilters,
-                  icon: const Icon(Icons.filter_list),
-                  label: Text(
-                    labels.isEmpty ? 'Filtres' : 'Filtres (${labels.length})',
+        ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 0, 16, 6),
+          child: Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: Wrap(
+              spacing: 8,
+              runSpacing: 4,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                if (!_showsArchives && !_loading && _resultCount != null)
+                  Text(
+                    '$_resultCount demande${_resultCount == 1 ? '' : 's'}',
+                    style: Theme.of(context).textTheme.bodySmall,
                   ),
-                ),
+                if (compact && !_personal) filters,
+                if (!_showsArchives)
+                  PopupMenuButton<RequestOrder>(
+                    tooltip: 'Trier par',
+                    initialValue: _effectiveOrder,
+                    enabled: !_busy,
+                    onSelected: (order) => _changeList(() => _order = order),
+                    itemBuilder: (_) => [
+                      for (final order in RequestOrder.values)
+                        if (order != RequestOrder.appointment || _scheduledOnly)
+                          PopupMenuItem(value: order, child: Text(order.label)),
+                    ],
+                    child: _menuFace(
+                      icon: Icons.sort,
+                      label: _effectiveOrder.label,
+                      outlined: false,
+                    ),
+                  ),
               ],
-            ],
+            ),
           ),
         ),
         if (labels.isNotEmpty)
@@ -772,7 +883,11 @@ class _BrancardagePageState extends State<BrancardagePage> {
                 children: [
                   for (final entry in labels.entries)
                     InputChip(
-                      label: Text(entry.value),
+                      label: Text(
+                        entry.value,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                      ),
                       onDeleted: _busy
                           ? null
                           : () => _changeList(
@@ -795,12 +910,16 @@ class _BrancardagePageState extends State<BrancardagePage> {
           Expanded(
             child: ArchiveList(
               key: ValueKey((_generation, _archiveRevision, _personal)),
+              scrollKey: PageStorageKey((
+                _account,
+                _personal,
+                _listRevision,
+                'archives',
+              )),
               api: _api!,
               query: _archiveQuery,
               personal: _personal,
-              filters: _personal
-                  ? const {}
-                  : _filters.parameters(archived: true),
+              filters: _personal ? const {} : _filters.parameters(),
               beforeArchives: [
                 if (_personal && _showsActive) _activeList(nested: true),
                 if (_personal && _showsActive && (_more || _offset > 0))
@@ -890,9 +1009,20 @@ class _BrancardagePageState extends State<BrancardagePage> {
     return ListView(
       padding: const EdgeInsets.all(24),
       children: [
-        Text(
-          r['reference']?.toString() ?? r['id'].toString(),
-          style: Theme.of(context).textTheme.titleMedium,
+        Row(
+          children: [
+            Expanded(
+              child: Text(
+                r['reference']?.toString() ?? r['id'].toString(),
+                style: Theme.of(context).textTheme.titleMedium,
+              ),
+            ),
+            IconButton(
+              tooltip: 'Fermer la demande',
+              onPressed: _busy ? null : () => _select(null),
+              icon: const Icon(Icons.close),
+            ),
+          ],
         ),
         const SizedBox(height: 8),
         Text(
@@ -968,7 +1098,7 @@ class _BrancardagePageState extends State<BrancardagePage> {
                   child: const Text('Reprendre le traitement'),
                 ),
               if (status == 'in_progress')
-                OutlinedButton(
+                FilledButton.tonal(
                   onPressed: _busy ? null : _instruction,
                   child: const Text('Attendre une instruction'),
                 ),
@@ -992,15 +1122,18 @@ class _BrancardagePageState extends State<BrancardagePage> {
             ],
           ),
         if (const ['admin', 'regulateur'].contains(_me?['role']))
-          Align(
-            alignment: AlignmentDirectional.centerStart,
-            child: OutlinedButton.icon(
-              onPressed: _busy ? null : _deleteRequest,
-              style: OutlinedButton.styleFrom(
-                foregroundColor: Theme.of(context).colorScheme.error,
+          Padding(
+            padding: const EdgeInsets.only(top: 12),
+            child: Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: OutlinedButton.icon(
+                onPressed: _busy ? null : _deleteRequest,
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: Theme.of(context).colorScheme.error,
+                ),
+                icon: const Icon(Icons.delete_forever_outlined),
+                label: const Text('Supprimer définitivement'),
               ),
-              icon: const Icon(Icons.delete_forever_outlined),
-              label: const Text('Supprimer définitivement'),
             ),
           ),
         const Divider(height: 40),
@@ -1083,10 +1216,7 @@ class _BrancardagePageState extends State<BrancardagePage> {
           leading: BackButton(
             onPressed: () {
               if (!wide && _selected != null) {
-                setState(() {
-                  _selected = null;
-                  _detail = null;
-                });
+                _select(null);
               } else {
                 if (Navigator.of(context).canPop()) {
                   Navigator.of(context).pop();
@@ -1104,7 +1234,7 @@ class _BrancardagePageState extends State<BrancardagePage> {
             ),
             Padding(
               padding: const EdgeInsets.only(right: 12),
-              child: constraints.maxWidth < 600
+              child: constraints.maxWidth < 420
                   ? IconButton.filled(
                       tooltip: 'Nouvelle demande',
                       onPressed: _busy || _me == null ? null : _create,
@@ -1134,37 +1264,19 @@ class _BrancardagePageState extends State<BrancardagePage> {
               if (wide || _selected == null)
                 Align(
                   alignment: AlignmentDirectional.centerStart,
-                  child: _scopeControls(),
-                ),
-              if (!_personal)
-                Padding(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 16,
-                    vertical: 8,
-                  ),
-                  child: Align(
-                    alignment: AlignmentDirectional.centerStart,
-                    child: Wrap(
-                      spacing: 8,
-                      runSpacing: 8,
-                      children: [
-                        for (final state in _states.entries)
-                          _statusFilter(state.key, state.value),
-                      ],
-                    ),
-                  ),
+                  child: _scopeControls(compact: !wide),
                 ),
               Expanded(
                 child: wide
                     ? Row(
                         children: [
-                          SizedBox(width: 380, child: _list()),
+                          SizedBox(width: 380, child: _list(compact: false)),
                           const VerticalDivider(width: 1),
                           Expanded(child: _request()),
                         ],
                       )
                     : _selected == null
-                    ? _list()
+                    ? _list(compact: true)
                     : _request(),
               ),
             ],

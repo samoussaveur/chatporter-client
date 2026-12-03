@@ -23,7 +23,9 @@ Sur grand écran, Activité et Administration utilisent toute la largeur disponi
 
 **Toutes les demandes** est la vue initiale. En **Mes demandes**, un compte standard retrouve ses créations. Les Brancardiers, Régulateurs et Admins voient leurs créations et leurs affectations actives, avec une seule ligne par demande. Les trois états actifs sont sélectionnés par défaut et le filtre Archivé affiche les créations clôturées du compte.
 
-Dans **Toutes les demandes**, le bouton **Filtres** combine origine, destination, type, délai et période avec l’état et la recherche. Les transports programmés peuvent être triés par rendez-vous. La période utilise la date de création pour les demandes actives et la date de clôture pour les archives. Chaque critère peut être retiré depuis la liste.
+Dans **Toutes les demandes**, **Filtres** combine les départs, destinations, types, délais et périodes avec l’état et la recherche. Les services et types peuvent être sélectionnés en groupe. Les résultats se trient par date de création ou, pour les transports programmés, par rendez-vous. La période utilise la date de création pour les demandes actives et la date de clôture pour les archives. Chaque critère peut être retiré depuis la liste.
+
+Sur ordinateur, le sélecteur de vue et les états sont sur la même barre. Sur mobile, la recherche prend une ligne entière et les commandes de filtre et de tri sont réunies en dessous. Dans le détail, la suppression est séparée des actions de traitement.
 
 Dans le détail d’une demande, **Créée par** affiche le nom du créateur. Cliquez sur ce nom pour consulter son profil Matrix en lecture seule. La fermeture du profil ramène à la demande.
 
