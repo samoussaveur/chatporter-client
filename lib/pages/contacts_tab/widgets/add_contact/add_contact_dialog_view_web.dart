@@ -137,7 +137,10 @@ class AddContactDialogViewWeb extends StatelessWidget {
                         ),
                         onPressed: controller.onSave,
                         child: Text(
-                          existedContact != null ? l10n.sendMessage : l10n.save,
+                          existedContact != null &&
+                                  !controller.widget.stayOnPage
+                              ? l10n.sendMessage
+                              : l10n.save,
                           style: textTheme.labelLarge?.copyWith(
                             fontSize: 14,
                             height: 20 / 14,

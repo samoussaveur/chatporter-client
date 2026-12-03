@@ -1,3 +1,4 @@
+import 'package:twake_chat/widgets/professional_profile_line.dart';
 import 'package:collection/collection.dart';
 import 'package:twake_chat/presentation/widget_keys/widget_keys.dart';
 import 'package:dartz/dartz.dart' hide State;
@@ -54,6 +55,7 @@ class ChatProfileInfoDetails extends StatelessWidget {
       padding: ChatProfileInfoStyle.mainPadding,
       child: Column(
         children: [
+          ProfessionalProfileLine(userId: matrixId),
           Container(
             padding: ChatProfileInfoStyle.copiableContainerPadding,
             margin: ChatProfileInfoStyle.copiableContainerMargin,

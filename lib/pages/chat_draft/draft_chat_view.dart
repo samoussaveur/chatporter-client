@@ -7,7 +7,6 @@ import 'package:twake_chat/pages/chat/blocked_user_banner.dart';
 import 'package:twake_chat/pages/chat/chat.dart';
 import 'package:twake_chat/pages/chat/chat_app_bar_title_style.dart';
 import 'package:twake_chat/pages/chat/chat_background.dart';
-import 'package:twake_chat/pages/chat/chat_device_verifycation_banner/chat_device_verification_banner.dart';
 import 'package:twake_chat/pages/chat/chat_view_body_style.dart';
 import 'package:twake_chat/pages/chat/chat_view_style.dart';
 import 'package:twake_chat/pages/chat_draft/draft_chat.dart';
@@ -165,7 +164,6 @@ class DraftChatView extends StatelessWidget {
                     show: controller.showAddContactBanner,
                   ),
                 ),
-                ChatDeviceVerificationBanner(client: controller.client),
                 Expanded(
                   child: Center(
                     child: DraftChatEmpty(

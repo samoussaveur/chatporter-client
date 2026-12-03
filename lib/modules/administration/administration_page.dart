@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 
 import '../brancardage/brancardage_api.dart';
+import '../brancardage/transport_locations.dart';
 
 const _roles = {
   'standard': 'Standard',
@@ -18,6 +19,7 @@ const _states = {
 };
 const _actions = {
   'role': 'Modification du rôle',
+  'professional_profile': 'Modification du profil professionnel',
   'create': 'Création',
   'rename': 'Modification du nom',
   'deactivate': 'Désactivation',
@@ -240,6 +242,8 @@ class _AdministrationPageState extends State<AdministrationPage> {
     final id = TextEditingController(text: user?['id'] as String?);
     final name = TextEditingController(text: user?['name'] as String?);
     final password = TextEditingController();
+    var job = '';
+    var service = '';
     final needsName = action == 'create' || action == 'rename';
     final needsPassword = const [
       'create',
@@ -280,6 +284,13 @@ class _AdministrationPageState extends State<AdministrationPage> {
                         ? 'Indiquez un nom'
                         : null,
                   ),
+                if (action == 'create')
+                  ..._professionalFields(
+                    job,
+                    service,
+                    (value) => job = value,
+                    (value) => service = value,
+                  ),
                 if (needsPassword)
                   TextFormField(
                     controller: password,
@@ -319,6 +330,10 @@ class _AdministrationPageState extends State<AdministrationPage> {
               Navigator.pop(context, <String, dynamic>{
                 'action': action,
                 'id': id.text.trim(),
+                if (action == 'create') ...{
+                  'job_title': job,
+                  'service_name': service,
+                },
                 if (needsName) 'name': name.text.trim(),
                 if (needsPassword) 'password': password.text,
               });
@@ -357,6 +372,116 @@ class _AdministrationPageState extends State<AdministrationPage> {
       }
     } finally {
       payload.remove('password');
+      if (mounted) {
+        _saving = false;
+        _refresh();
+      }
+    }
+  }
+
+  List<Widget> _professionalFields(
+    String job,
+    String service,
+    ValueChanged<String> onJob,
+    ValueChanged<String> onService,
+  ) {
+    final services = {
+      'Médecine',
+      'Chirurgie',
+      'Imagerie',
+      'Brancardage',
+      'Urgences',
+      'Laboratoire',
+      'Coordination des soins',
+      'Systèmes d’information',
+      'Services généraux',
+      for (final place in transportLocations)
+        if ((place['parent_id'] ?? '').isEmpty &&
+            (place['name'] ?? '').isNotEmpty)
+          place['name']!,
+      if (service.isNotEmpty) service,
+    }.toList()..sort();
+
+    return [
+      TextFormField(
+        initialValue: job,
+        maxLength: 100,
+        decoration: const InputDecoration(labelText: 'Intitulé du poste'),
+        onChanged: onJob,
+      ),
+      DropdownButtonFormField<String>(
+        initialValue: service,
+        isExpanded: true,
+        decoration: const InputDecoration(labelText: 'Service rattaché'),
+        items: [
+          const DropdownMenuItem(value: '', child: Text('Non renseigné')),
+          for (final option in services)
+            DropdownMenuItem(
+              value: option,
+              child: Text(option, overflow: TextOverflow.ellipsis),
+            ),
+        ],
+        onChanged: (value) => onService(value ?? ''),
+      ),
+    ];
+  }
+
+  Future<void> _editProfessionalProfile(Map<String, dynamic> user) async {
+    if (_saving) return;
+    final profile =
+        user['professional_profile'] as Map<String, dynamic>? ?? const {};
+    var job = profile['job_title'] as String? ?? '';
+    var service = profile['service_name'] as String? ?? '';
+    final accepted = await showDialog<bool>(
+      context: context,
+      builder: (dialog) => AlertDialog(
+        title: const Text('Modifier le profil professionnel'),
+        content: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: _professionalFields(
+              job,
+              service,
+              (value) => job = value,
+              (value) => service = value,
+            ),
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialog),
+            child: const Text('Annuler'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(dialog, true),
+            child: const Text('Enregistrer'),
+          ),
+        ],
+      ),
+    );
+    if (!mounted || accepted != true || _saving) return;
+    setState(() => _saving = true);
+    try {
+      final result = await _api.call(
+        'admin/users/${Uri.encodeComponent(user['id'] as String)}/professional-profile',
+        body: {'job_title': job, 'service_name': service},
+      );
+      if (mounted) {
+        _showResult(
+          'Profil professionnel mis à jour',
+          result['event'] as String?,
+        );
+      }
+    } catch (error) {
+      if (mounted) {
+        _showResult(
+          error is BrancardageFailure
+              ? error.message
+              : 'Mise à jour impossible.',
+          null,
+        );
+      }
+    } finally {
       if (mounted) {
         _saving = false;
         _refresh();
@@ -844,6 +969,11 @@ class _AdministrationPageState extends State<AdministrationPage> {
   }
 
   Widget _accountDetail(Map<String, dynamic> data, Map<String, dynamic> user) {
+    final profile = user['professional_profile'] as Map<String, dynamic>?;
+    final professionalLine = [
+      profile?['job_title'],
+      profile?['service_name'],
+    ].whereType<String>().where((text) => text.isNotEmpty).join(' · ');
     final id = user['id'] as String;
     final own = id == data['actor'];
     final technical = user['technical'] == true;
@@ -884,6 +1014,7 @@ class _AdministrationPageState extends State<AdministrationPage> {
             ),
           ],
         ),
+        if (professionalLine.isNotEmpty) Text(professionalLine),
         SelectableText(id),
         const SizedBox(height: 8),
         Text('Rôle · ${_roles[user['role']] ?? 'Non renseigné'}'),
@@ -895,6 +1026,16 @@ class _AdministrationPageState extends State<AdministrationPage> {
           Icons.badge_outlined,
           roleBlock,
           () => _edit(user),
+        ),
+        _actionTile(
+          'Modifier le profil professionnel',
+          Icons.work_outline,
+          technical
+              ? protection
+              : user['managed_role'] == false
+              ? 'Compte ChatPorter non encore initialisé.'
+              : null,
+          () => _editProfessionalProfile(user),
         ),
         _actionTile(
           'Modifier le nom',

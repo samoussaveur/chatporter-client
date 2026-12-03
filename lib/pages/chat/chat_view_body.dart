@@ -1,3 +1,4 @@
+import 'package:matrix/matrix.dart' show EventTypes, MessageTypes;
 import 'package:desktop_drop/desktop_drop.dart';
 import 'package:twake_chat/di/global/get_it_initializer.dart';
 import 'package:twake_chat/domain/contact_manager/contacts_manager.dart';
@@ -209,8 +210,14 @@ class ChatViewBody extends StatelessWidget with MessageContentMixin {
                         );
                       },
                     ),
-                    if (controller.room != null &&
-                        controller.room?.encrypted == true)
+                    if (controller.room?.encrypted == true &&
+                        controller.timeline?.events.any(
+                              (event) =>
+                                  event.type == EventTypes.Encrypted &&
+                                  event.messageType ==
+                                      MessageTypes.BadEncrypted,
+                            ) ==
+                            true)
                       ChatDeviceVerificationBanner(
                         client: controller.client,
                         onRequestUndecryptedMessagesRetry: () => controller

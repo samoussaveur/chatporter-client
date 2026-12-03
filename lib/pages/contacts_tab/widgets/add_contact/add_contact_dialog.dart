@@ -28,13 +28,16 @@ import 'package:go_router/go_router.dart';
 import 'package:linagora_design_flutter/colors/linagora_sys_colors.dart';
 import 'package:matrix/matrix.dart';
 
-Future<void> showAddContactDialog(
+enum AddContactResult { added, alreadyAdded }
+
+Future<AddContactResult?> showAddContactDialog(
   BuildContext context, {
   String? displayName,
   String? matrixId,
+  bool stayOnPage = false,
 }) {
   if (PlatformInfos.isMobile) {
-    return showModalBottomSheet(
+    return showModalBottomSheet<AddContactResult>(
       context: context,
       backgroundColor: LinagoraSysColors.material().onPrimary,
       shape: const RoundedRectangleBorder(
@@ -43,12 +46,16 @@ Future<void> showAddContactDialog(
       useSafeArea: true,
       scrollControlDisabledMaxHeightRatio: 0.8,
       builder: (context) {
-        return AddContactDialog(displayName: displayName, matrixId: matrixId);
+        return AddContactDialog(
+          displayName: displayName,
+          matrixId: matrixId,
+          stayOnPage: stayOnPage,
+        );
       },
     );
   }
 
-  return showDialog(
+  return showDialog<AddContactResult>(
     context: context,
     builder: (context) {
       return Dialog(
@@ -57,17 +64,27 @@ Future<void> showAddContactDialog(
           borderRadius: BorderRadius.all(Radius.circular(16)),
         ),
         insetPadding: const EdgeInsets.all(16),
-        child: AddContactDialog(displayName: displayName, matrixId: matrixId),
+        child: AddContactDialog(
+          displayName: displayName,
+          matrixId: matrixId,
+          stayOnPage: stayOnPage,
+        ),
       );
     },
   );
 }
 
 class AddContactDialog extends StatefulWidget {
-  const AddContactDialog({super.key, this.displayName, this.matrixId});
+  const AddContactDialog({
+    super.key,
+    this.displayName,
+    this.matrixId,
+    this.stayOnPage = false,
+  });
 
   final String? displayName;
   final String? matrixId;
+  final bool stayOnPage;
 
   @override
   State<AddContactDialog> createState() => AddContactDialogController();
@@ -132,6 +149,7 @@ class AddContactDialogController extends State<AddContactDialog> {
                 )
                 .last,
           );
+      if (!mounted) return;
       final state = result.result?.fold(
         (failure) => failure,
         (success) => success,
@@ -143,6 +161,10 @@ class AddContactDialogController extends State<AddContactDialog> {
         getIt.get<ContactsManager>().refreshTomContacts(
           Matrix.of(context).client,
         );
+        if (widget.stayOnPage) {
+          Navigator.pop(context, AddContactResult.added);
+          return;
+        }
         final createdContact = state.updatedAddressBooks.firstOrNull
             ?.toPresentationContact()
             .firstOrNull;
@@ -164,6 +186,10 @@ class AddContactDialogController extends State<AddContactDialog> {
       return;
     }
 
+    if (widget.stayOnPage) {
+      Navigator.pop(context, AddContactResult.alreadyAdded);
+      return;
+    }
     chatWithUser(userName.value, contact: existedContact);
   }
 

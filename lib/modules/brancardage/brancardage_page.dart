@@ -1339,10 +1339,21 @@ class _RequestCreatorState extends State<_RequestCreator>
     if (!mounted || action == null) return;
 
     if (action == _CreatorProfileAction.addContact) {
-      await showAddContactDialog(
+      final result = await showAddContactDialog(
         context,
         matrixId: widget.userId,
         displayName: label,
+        stayOnPage: true,
+      );
+      if (!mounted || result == null) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            result == AddContactResult.added
+                ? 'Ajouté aux contacts'
+                : 'Ce contact figure déjà dans vos contacts',
+          ),
+        ),
       );
     } else {
       onContactTap(

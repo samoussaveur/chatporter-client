@@ -1,3 +1,4 @@
+import 'package:twake_chat/widgets/professional_profile_line.dart';
 import 'package:twake_chat/utils/dialog/twake_dialog.dart';
 import 'package:twake_chat/widgets/avatar/avatar_style.dart';
 import 'package:flutter/material.dart';
@@ -98,6 +99,7 @@ class ProfileBottomSheet extends StatelessWidget {
                   ),
                 ),
               ),
+              ProfessionalProfileLine(userId: userId),
               if (!compactLayout)
                 Container(
                   width: double.infinity,

@@ -51,3 +51,5 @@ Le fork utilise la base Twake Chat **2.25.0**. Suivre la [documentation de compi
     flutter analyze lib/modules/brancardage lib/modules/activity lib/modules/administration lib/modules/directory
 
 Le catalogue public contient des lieux inventés. Les demandes et leurs échanges sont stockés dans PostgreSQL, séparément des conversations Matrix chiffrées de bout en bout. Les adaptateurs HL7 v2.6 et FHIR R4 du service sont testables sur données fictives. Le raccordement à un SIH et le préremplissage restent à réaliser.
+
+Les profils affichent le poste et le service rattaché. Les Admins peuvent les renseigner à la création ou les modifier depuis Administration. Depuis la fiche du créateur, l’ajout au carnet confirme l’enregistrement sur la demande ouverte.

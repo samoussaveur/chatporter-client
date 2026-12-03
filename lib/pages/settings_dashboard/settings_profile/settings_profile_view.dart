@@ -1,3 +1,4 @@
+import 'package:twake_chat/widgets/professional_profile_line.dart';
 import 'package:twake_chat/di/global/get_it_initializer.dart';
 import 'package:twake_chat/presentation/widget_keys/widget_keys.dart';
 import 'package:twake_chat/domain/model/capabilities/capabilities_extension.dart';
@@ -90,166 +91,184 @@ class SettingsProfileView extends StatelessWidget {
         withDivider: true,
       ),
       backgroundColor: backgroundColor(responsive, context),
-      body: SlotLayout(
-        config: <Breakpoint, SlotLayoutConfig>{
-          const WidthPlatformBreakpoint(
-            end: ResponsiveUtils.minDesktopWidth,
-          ): SlotLayout.from(
-            key: SettingsKeys.profileViewMobile.valueKey,
-            builder: (_) {
-              return SettingsProfileViewMobile(
-                client: controller.client,
-                responsive: responsive,
-                settingsProfileUIState: controller.pickAvatarUIState,
-                onTapAvatar: controller.onTapAvatarInMobile,
-                onTapMultipleAccountsButton: (multipleAccounts) => controller
-                    .onBottomButtonTap(multipleAccounts: multipleAccounts),
-                settingsMultiAccountsUIState:
-                    controller.settingsMultiAccountsUIState,
-                menuChildren: controller.listContextMenuBuilder(context),
-                menuController: controller.menuController,
-                animationController: controller.animationController,
-                onAvatarInfoTap: controller.handleAvatarInfoTap,
-                isExpandedAvatar: controller.isExpandedAvatar,
-                settingsProfileOptions: ListView.separated(
-                  shrinkWrap: true,
-                  padding: EdgeInsets.zero,
-                  physics: const NeverScrollableScrollPhysics(),
-                  itemBuilder: (context, index) {
-                    return SettingsProfileItemBuilder(
-                      settingsProfileEnum:
-                          controller.getListProfileMobile[index],
-                      title: controller.getListProfileMobile[index].getTitle(
-                        context,
+      body: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          ProfessionalProfileLine(userId: controller.client.userID),
+          Expanded(
+            child: SlotLayout(
+              config: <Breakpoint, SlotLayoutConfig>{
+                const WidthPlatformBreakpoint(
+                  end: ResponsiveUtils.minDesktopWidth,
+                ): SlotLayout.from(
+                  key: SettingsKeys.profileViewMobile.valueKey,
+                  builder: (_) {
+                    return SettingsProfileViewMobile(
+                      client: controller.client,
+                      responsive: responsive,
+                      settingsProfileUIState: controller.pickAvatarUIState,
+                      onTapAvatar: controller.onTapAvatarInMobile,
+                      onTapMultipleAccountsButton: (multipleAccounts) =>
+                          controller.onBottomButtonTap(
+                            multipleAccounts: multipleAccounts,
+                          ),
+                      settingsMultiAccountsUIState:
+                          controller.settingsMultiAccountsUIState,
+                      menuChildren: controller.listContextMenuBuilder(context),
+                      menuController: controller.menuController,
+                      animationController: controller.animationController,
+                      onAvatarInfoTap: controller.handleAvatarInfoTap,
+                      isExpandedAvatar: controller.isExpandedAvatar,
+                      settingsProfileOptions: ListView.separated(
+                        shrinkWrap: true,
+                        padding: EdgeInsets.zero,
+                        physics: const NeverScrollableScrollPhysics(),
+                        itemBuilder: (context, index) {
+                          return SettingsProfileItemBuilder(
+                            settingsProfileEnum:
+                                controller.getListProfileMobile[index],
+                            title: controller.getListProfileMobile[index]
+                                .getTitle(context),
+                            settingsProfilePresentation:
+                                SettingsProfilePresentation(
+                                  settingsProfileType: controller
+                                      .getListProfileMobile[index]
+                                      .getSettingsProfileType(),
+                                ),
+                            suffixIcon: controller.getListProfileMobile[index]
+                                .getTrailingIcon(),
+                            leadingIcon: controller.getListProfileMobile[index]
+                                .getLeadingIcon(),
+                            onEditRequested: () {
+                              final focusNode = controller.getFocusNode(
+                                controller.getListProfileMobile[index],
+                              );
+                              focusNode?.requestFocus();
+                            },
+                            textEditingController: controller.getController(
+                              controller.getListProfileMobile[index],
+                            ),
+                            onCopyAction: () => controller.copyEventsAction(
+                              controller.getListProfileMobile[index],
+                            ),
+                            canEditDisplayName:
+                                capabilities?.canEditDisplayName == true,
+                            enableDivider:
+                                index !=
+                                (controller.getListProfileMobile.length - 1),
+                          );
+                        },
+                        separatorBuilder: (context, index) {
+                          return const SizedBox(height: 8);
+                        },
+                        itemCount: controller.getListProfileMobile.length,
                       ),
-                      settingsProfilePresentation: SettingsProfilePresentation(
-                        settingsProfileType: controller
-                            .getListProfileMobile[index]
-                            .getSettingsProfileType(),
-                      ),
-                      suffixIcon: controller.getListProfileMobile[index]
-                          .getTrailingIcon(),
-                      leadingIcon: controller.getListProfileMobile[index]
-                          .getLeadingIcon(),
-                      onEditRequested: () {
-                        final focusNode = controller.getFocusNode(
-                          controller.getListProfileMobile[index],
-                        );
-                        focusNode?.requestFocus();
-                      },
-                      textEditingController: controller.getController(
-                        controller.getListProfileMobile[index],
-                      ),
-                      onCopyAction: () => controller.copyEventsAction(
-                        controller.getListProfileMobile[index],
-                      ),
-                      canEditDisplayName:
-                          capabilities?.canEditDisplayName == true,
-                      enableDivider:
-                          index != (controller.getListProfileMobile.length - 1),
+                      onImageLoaded: controller.updateMatrixFile,
+                      currentProfile: controller.currentProfile,
+                      canEditAvatar: capabilities?.canEditAvatar == true,
                     );
                   },
-                  separatorBuilder: (context, index) {
-                    return const SizedBox(height: 8);
-                  },
-                  itemCount: controller.getListProfileMobile.length,
                 ),
-                onImageLoaded: controller.updateMatrixFile,
-                currentProfile: controller.currentProfile,
-                canEditAvatar: capabilities?.canEditAvatar == true,
-              );
-            },
+                const WidthPlatformBreakpoint(
+                  begin: ResponsiveUtils.minDesktopWidth,
+                ): SlotLayout.from(
+                  key: SettingsKeys.profileViewWeb.valueKey,
+                  builder: (_) {
+                    return SettingsProfileViewWeb(
+                      currentProfile: controller.currentProfile,
+                      settingsProfileUIState: controller.pickAvatarUIState,
+                      client: controller.client,
+                      menuChildren: controller.listContextMenuBuilder(context),
+                      menuController: controller.menuController,
+                      basicInfoWidget: ListView.separated(
+                        shrinkWrap: true,
+                        physics: const NeverScrollableScrollPhysics(),
+                        itemBuilder: (context, index) {
+                          return SettingsProfileItemBuilder(
+                            settingsProfileEnum:
+                                controller.getListProfileBasicInfo[index],
+                            title: controller.getListProfileBasicInfo[index]
+                                .getTitle(context),
+                            settingsProfilePresentation:
+                                SettingsProfilePresentation(
+                                  settingsProfileType: controller
+                                      .getListProfileBasicInfo[index]
+                                      .getSettingsProfileType(),
+                                ),
+                            suffixIcon: controller
+                                .getListProfileBasicInfo[index]
+                                .getTrailingIcon(),
+                            onEditRequested: () {
+                              final focusNode = controller.getFocusNode(
+                                controller.getListProfileBasicInfo[index],
+                              );
+                              focusNode?.requestFocus();
+                            },
+                            textEditingController: controller.getController(
+                              controller.getListProfileBasicInfo[index],
+                            ),
+                            canEditDisplayName:
+                                capabilities?.canEditDisplayName == true,
+                          );
+                        },
+                        separatorBuilder: (context, index) {
+                          return const SizedBox(height: 16);
+                        },
+                        itemCount: controller.getListProfileBasicInfo.length,
+                      ),
+                      onImageLoaded: controller.updateMatrixFile,
+                      workIdentitiesInfoWidget: ListView.separated(
+                        shrinkWrap: true,
+                        physics: const NeverScrollableScrollPhysics(),
+                        itemBuilder: (context, index) {
+                          return SettingsProfileItemBuilder(
+                            settingsProfileEnum: controller
+                                .getListProfileWorkIdentitiesInfo[index],
+                            title: controller
+                                .getListProfileWorkIdentitiesInfo[index]
+                                .getTitle(context),
+                            settingsProfilePresentation:
+                                SettingsProfilePresentation(
+                                  settingsProfileType: controller
+                                      .getListProfileWorkIdentitiesInfo[index]
+                                      .getSettingsProfileType(),
+                                ),
+                            suffixIcon: controller
+                                .getListProfileWorkIdentitiesInfo[index]
+                                .getTrailingIcon(),
+                            onEditRequested: () {
+                              final focusNode = controller.getFocusNode(
+                                controller
+                                    .getListProfileWorkIdentitiesInfo[index],
+                              );
+                              focusNode?.requestFocus();
+                            },
+                            textEditingController: controller.getController(
+                              controller
+                                  .getListProfileWorkIdentitiesInfo[index],
+                            ),
+                            onCopyAction: () => controller.copyEventsAction(
+                              controller
+                                  .getListProfileWorkIdentitiesInfo[index],
+                            ),
+                            canEditDisplayName:
+                                capabilities?.canEditDisplayName == true,
+                          );
+                        },
+                        separatorBuilder: (context, index) {
+                          return const SizedBox(height: 16);
+                        },
+                        itemCount:
+                            controller.getListProfileWorkIdentitiesInfo.length,
+                      ),
+                      canEditAvatar: capabilities?.canEditAvatar == true,
+                    );
+                  },
+                ),
+              },
+            ),
           ),
-          const WidthPlatformBreakpoint(
-            begin: ResponsiveUtils.minDesktopWidth,
-          ): SlotLayout.from(
-            key: SettingsKeys.profileViewWeb.valueKey,
-            builder: (_) {
-              return SettingsProfileViewWeb(
-                currentProfile: controller.currentProfile,
-                settingsProfileUIState: controller.pickAvatarUIState,
-                client: controller.client,
-                menuChildren: controller.listContextMenuBuilder(context),
-                menuController: controller.menuController,
-                basicInfoWidget: ListView.separated(
-                  shrinkWrap: true,
-                  physics: const NeverScrollableScrollPhysics(),
-                  itemBuilder: (context, index) {
-                    return SettingsProfileItemBuilder(
-                      settingsProfileEnum:
-                          controller.getListProfileBasicInfo[index],
-                      title: controller.getListProfileBasicInfo[index].getTitle(
-                        context,
-                      ),
-                      settingsProfilePresentation: SettingsProfilePresentation(
-                        settingsProfileType: controller
-                            .getListProfileBasicInfo[index]
-                            .getSettingsProfileType(),
-                      ),
-                      suffixIcon: controller.getListProfileBasicInfo[index]
-                          .getTrailingIcon(),
-                      onEditRequested: () {
-                        final focusNode = controller.getFocusNode(
-                          controller.getListProfileBasicInfo[index],
-                        );
-                        focusNode?.requestFocus();
-                      },
-                      textEditingController: controller.getController(
-                        controller.getListProfileBasicInfo[index],
-                      ),
-                      canEditDisplayName:
-                          capabilities?.canEditDisplayName == true,
-                    );
-                  },
-                  separatorBuilder: (context, index) {
-                    return const SizedBox(height: 16);
-                  },
-                  itemCount: controller.getListProfileBasicInfo.length,
-                ),
-                onImageLoaded: controller.updateMatrixFile,
-                workIdentitiesInfoWidget: ListView.separated(
-                  shrinkWrap: true,
-                  physics: const NeverScrollableScrollPhysics(),
-                  itemBuilder: (context, index) {
-                    return SettingsProfileItemBuilder(
-                      settingsProfileEnum:
-                          controller.getListProfileWorkIdentitiesInfo[index],
-                      title: controller.getListProfileWorkIdentitiesInfo[index]
-                          .getTitle(context),
-                      settingsProfilePresentation: SettingsProfilePresentation(
-                        settingsProfileType: controller
-                            .getListProfileWorkIdentitiesInfo[index]
-                            .getSettingsProfileType(),
-                      ),
-                      suffixIcon: controller
-                          .getListProfileWorkIdentitiesInfo[index]
-                          .getTrailingIcon(),
-                      onEditRequested: () {
-                        final focusNode = controller.getFocusNode(
-                          controller.getListProfileWorkIdentitiesInfo[index],
-                        );
-                        focusNode?.requestFocus();
-                      },
-                      textEditingController: controller.getController(
-                        controller.getListProfileWorkIdentitiesInfo[index],
-                      ),
-                      onCopyAction: () => controller.copyEventsAction(
-                        controller.getListProfileWorkIdentitiesInfo[index],
-                      ),
-                      canEditDisplayName:
-                          capabilities?.canEditDisplayName == true,
-                    );
-                  },
-                  separatorBuilder: (context, index) {
-                    return const SizedBox(height: 16);
-                  },
-                  itemCount: controller.getListProfileWorkIdentitiesInfo.length,
-                ),
-                canEditAvatar: capabilities?.canEditAvatar == true,
-              );
-            },
-          ),
-        },
+        ],
       ),
     );
   }
