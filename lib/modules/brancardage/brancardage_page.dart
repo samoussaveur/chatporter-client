@@ -10,7 +10,9 @@ import 'package:twake_chat/utils/adaptive_bottom_sheet.dart';
 import 'package:twake_chat/widgets/matrix.dart';
 import 'package:twake_chat/widgets/profile_bottom_sheet.dart';
 import 'package:uuid/uuid.dart';
+import 'package:universal_html/html.dart' as html;
 import 'request_filters.dart';
+import 'request_refresh.dart';
 import 'archive_list.dart';
 import 'brancardage_api.dart';
 import 'create_transport_request.dart';
@@ -115,9 +117,29 @@ class _BrancardagePageState extends State<BrancardagePage> {
   String? _selected, _error;
   bool _busy = false, _loading = true, _more = false;
   int _generation = 0, _offset = 0;
-  int _refreshSequence = 0, _archiveRevision = 0;
+  int _archiveRevision = 0;
   String _archiveQuery = '';
-  Timer? _poll, _debounce;
+  Timer? _debounce;
+  late final _refreshCoordinator = RequestRefresh(
+    load: _loadRequests,
+    canPoll: () => !_busy && _debounce?.isActive != true,
+  );
+  bool get _isVisible => !kIsWeb || html.document.hidden != true;
+
+  @override
+  void initState() {
+    super.initState();
+    if (kIsWeb) {
+      html.document.addEventListener('visibilitychange', _onVisibilityChange);
+    }
+  }
+
+  void _onVisibilityChange(html.Event event) {
+    final visible = _isVisible;
+    _refreshCoordinator.setVisible(visible);
+    if (visible && _api != null) unawaited(_refresh());
+  }
+
   final _search = TextEditingController();
   final _message = TextEditingController();
   String? _messageOperation;
@@ -147,16 +169,20 @@ class _BrancardagePageState extends State<BrancardagePage> {
     _selected = null;
     _message.clear();
     _messageOperation = null;
-    _poll?.cancel();
-    _poll = Timer.periodic(const Duration(seconds: 5), (_) {
-      if (!_busy) _refresh(silent: true);
-    });
+    _debounce?.cancel();
+    _refreshCoordinator.setVisible(_isVisible);
     _refresh();
   }
 
   @override
   void dispose() {
-    _poll?.cancel();
+    if (kIsWeb) {
+      html.document.removeEventListener(
+        'visibilitychange',
+        _onVisibilityChange,
+      );
+    }
+    _refreshCoordinator.dispose();
     _debounce?.cancel();
     _api?.close();
     _search.dispose();
@@ -164,43 +190,43 @@ class _BrancardagePageState extends State<BrancardagePage> {
     super.dispose();
   }
 
-  Future<void> _refresh({bool silent = false}) async {
-    if (!silent && _showsArchives && mounted) {
+  Future<void> _refresh() {
+    if (_showsArchives && mounted) {
       setState(() => _archiveQuery = _search.text.trim());
     }
-    final generation = _generation;
-    final sequence = ++_refreshSequence;
+    return _refreshCoordinator.refresh();
+  }
+
+  Future<void> _loadRequests(bool Function() isCurrent) async {
+    final api = _api;
+    if (api == null) return;
     final selected = _selected;
     final status = _status;
     final personal = _personal;
+    final query = Uri(
+      queryParameters: {
+        'status': personal ? 'mine' : status,
+        'q': _search.text,
+        'offset': '$_offset',
+        if (personal)
+          'states': _chosenStates
+              .where((state) => state != 'archived')
+              .join(',')
+        else
+          ..._filters.parameters(),
+        if (status != 'archived' && _effectiveOrder != RequestOrder.newest)
+          'sort': _effectiveOrder.name,
+      },
+    ).query;
     try {
-      final me = await _api!.call('me');
-      final states = _chosenStates;
-      final query = Uri(
-        queryParameters: {
-          'status': personal ? 'mine' : status,
-          'q': _search.text,
-          'offset': '$_offset',
-          if (personal)
-            'states': states.where((state) => state != 'archived').join(',')
-          else
-            ..._filters.parameters(),
-          if (status != 'archived' && _effectiveOrder != RequestOrder.newest)
-            'sort': _effectiveOrder.name,
-        },
-      ).query;
-      final list = await _api!.call('requests?$query');
+      final me = await api.call('me');
+      if (!isCurrent()) return;
+      final list = await api.call('requests?$query');
+      if (!isCurrent()) return;
       final detail = selected == null
           ? null
-          : await _api!.call('requests/$selected');
-      if (!mounted ||
-          generation != _generation ||
-          sequence != _refreshSequence ||
-          status != _status ||
-          personal != _personal ||
-          selected != _selected) {
-        return;
-      }
+          : await api.call('requests/$selected');
+      if (!isCurrent()) return;
       setState(() {
         _me = me;
         _items = list['items'] as List;
@@ -215,11 +241,7 @@ class _BrancardagePageState extends State<BrancardagePage> {
         _error = null;
       });
     } catch (e) {
-      if (!mounted ||
-          generation != _generation ||
-          sequence != _refreshSequence) {
-        return;
-      }
+      if (!isCurrent()) return;
       setState(() {
         _loading = false;
         _error = e is BrancardageFailure
@@ -502,6 +524,7 @@ class _BrancardagePageState extends State<BrancardagePage> {
   }
 
   void _changeList(VoidCallback change) {
+    _debounce?.cancel();
     setState(() {
       change();
       _offset = 0;
@@ -807,6 +830,7 @@ class _BrancardagePageState extends State<BrancardagePage> {
         isDense: true,
       ),
       onChanged: (_) {
+        _refreshCoordinator.invalidate();
         _debounce?.cancel();
         _debounce = Timer(const Duration(milliseconds: 350), () {
           _changeList(() {});
