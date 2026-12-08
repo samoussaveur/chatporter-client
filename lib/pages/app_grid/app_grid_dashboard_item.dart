@@ -1,3 +1,6 @@
+import 'package:twake_chat/config/app_config.dart';
+import 'package:twake_chat/modules/support/support_entry.dart';
+import 'package:twake_chat/widgets/matrix.dart';
 import 'package:twake_chat/domain/model/app_grid/linagora_app.dart';
 import 'package:twake_chat/domain/model/extensions/linagora_app_extensions.dart';
 import 'package:twake_chat/pages/app_grid/app_grid_dashboard_item_style.dart';
@@ -19,6 +22,16 @@ class AppGridDashboardItem extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    if (app.iconName == 'ic_twake_support.svg' ||
+        app.appUri.toString().replaceFirst(RegExp(r'/+$'), '') ==
+            AppConfig.supportUrl.replaceFirst(RegExp(r'/+$'), '')) {
+      return TextButton.icon(
+        onPressed: () =>
+            openSupportCenter(context, Matrix.of(context).client.accessToken),
+        icon: const Icon(Icons.support_agent_outlined),
+        label: const Text('Aide ChatPorter'),
+      );
+    }
     final ValueNotifier<Color> hoverColor = ValueNotifier(Colors.transparent);
 
     return LinkBrowserWidget(

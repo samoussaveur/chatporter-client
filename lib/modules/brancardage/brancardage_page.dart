@@ -1,3 +1,4 @@
+import 'package:twake_chat/modules/support/support_menu.dart';
 import 'package:flutter/foundation.dart';
 import 'package:matrix/matrix.dart' show Profile;
 import 'package:twake_chat/modules/brancardage/delete_confirmation.dart';
@@ -118,6 +119,9 @@ class _BrancardagePageState extends State<BrancardagePage> {
   bool _busy = false, _loading = true, _more = false;
   int _generation = 0, _offset = 0;
   int _archiveRevision = 0;
+  static const _metricsInterval = Duration(seconds: 30);
+  DateTime? _lastMetricsAt;
+  bool _metricsPending = true;
   String _archiveQuery = '';
   Timer? _debounce;
   late final _refreshCoordinator = RequestRefresh(
@@ -156,6 +160,8 @@ class _BrancardagePageState extends State<BrancardagePage> {
     _me = _detail = null;
     _items = [];
     _counts = {};
+    _lastMetricsAt = null;
+    _metricsPending = true;
     _personal = false;
     _personalStates = null;
     _filters = const RequestFilters();
@@ -190,7 +196,8 @@ class _BrancardagePageState extends State<BrancardagePage> {
     super.dispose();
   }
 
-  Future<void> _refresh() {
+  Future<void> _refresh({bool metrics = true}) {
+    if (metrics) _metricsPending = true;
     if (_showsArchives && mounted) {
       setState(() => _archiveQuery = _search.text.trim());
     }
@@ -203,11 +210,19 @@ class _BrancardagePageState extends State<BrancardagePage> {
     final selected = _selected;
     final status = _status;
     final personal = _personal;
+    final showActive = _showsActive;
+    final lastMetrics = _lastMetricsAt;
+    final includeMetrics =
+        _metricsPending ||
+        lastMetrics == null ||
+        DateTime.now().difference(lastMetrics) >= _metricsInterval;
     final query = Uri(
       queryParameters: {
         'status': personal ? 'mine' : status,
         'q': _search.text,
         'offset': '$_offset',
+        if (!includeMetrics) 'include_metrics': 'false',
+        if (!showActive) 'summary_only': 'true',
         if (personal)
           'states': _chosenStates
               .where((state) => state != 'archived')
@@ -221,7 +236,9 @@ class _BrancardagePageState extends State<BrancardagePage> {
     try {
       final me = await api.call('me');
       if (!isCurrent()) return;
-      final list = await api.call('requests?$query');
+      final list = showActive || includeMetrics
+          ? await api.call('requests?$query')
+          : null;
       if (!isCurrent()) return;
       final detail = selected == null
           ? null
@@ -229,13 +246,20 @@ class _BrancardagePageState extends State<BrancardagePage> {
       if (!isCurrent()) return;
       setState(() {
         _me = me;
-        _items = list['items'] as List;
-        _counts = list['counts'] as Map<String, dynamic>;
-        _personalCounts =
-            (list['personal_counts'] as Map<String, dynamic>?) ?? {};
-
-        _more = list['more'] == true;
-        _resultCount = (list['total'] as num?)?.toInt();
+        if (list != null && showActive) {
+          _items = list['items'] as List;
+          _more = list['more'] == true;
+        }
+        // Older servers can return counters on every read. New servers omit
+        // them during the lightweight cycle.
+        if (list?['counts'] case final Map<String, dynamic> counts) {
+          _counts = counts;
+          _personalCounts =
+              (list?['personal_counts'] as Map<String, dynamic>?) ?? {};
+          if (showActive) _resultCount = (list?['total'] as num?)?.toInt();
+          _lastMetricsAt = DateTime.now();
+          _metricsPending = false;
+        }
         _detail = detail;
         _loading = false;
         _error = null;
@@ -279,7 +303,7 @@ class _BrancardagePageState extends State<BrancardagePage> {
       _message.clear();
       _messageOperation = null;
     });
-    await _refresh();
+    await _refresh(metrics: false);
   }
 
   Future<void> _mutate(Map<String, dynamic> action) async {
@@ -791,7 +815,7 @@ class _BrancardagePageState extends State<BrancardagePage> {
             ? null
             : () {
                 _offset -= 100;
-                _refresh();
+                _refresh(metrics: false);
               },
         child: const Text('Précédentes'),
       ),
@@ -800,7 +824,7 @@ class _BrancardagePageState extends State<BrancardagePage> {
             ? null
             : () {
                 _offset += 100;
-                _refresh();
+                _refresh(metrics: false);
               },
         child: const Text('Suivantes'),
       ),
@@ -1251,11 +1275,20 @@ class _BrancardagePageState extends State<BrancardagePage> {
             },
           ),
           actions: [
-            IconButton(
-              tooltip: 'Actualiser',
-              onPressed: _busy ? null : () => _refresh(),
-              icon: const Icon(Icons.refresh),
+            SupportMenu(
+              token: _api?.token,
+              area: 'transport',
+              overflow: constraints.maxWidth < 420,
+              onRefresh: constraints.maxWidth < 420 && !_busy
+                  ? () => _refresh()
+                  : null,
             ),
+            if (constraints.maxWidth >= 420)
+              IconButton(
+                tooltip: 'Actualiser',
+                onPressed: _busy ? null : () => _refresh(),
+                icon: const Icon(Icons.refresh),
+              ),
             Padding(
               padding: const EdgeInsets.only(right: 12),
               child: constraints.maxWidth < 420

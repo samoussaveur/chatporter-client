@@ -8,7 +8,9 @@ import 'package:flutter/material.dart';
 import 'package:matrix/matrix.dart';
 
 class AppGridDashboard extends StatefulWidget {
-  const AppGridDashboard({super.key});
+  const AppGridDashboard({super.key, required this.supportArea});
+
+  final String supportArea;
 
   @override
   State<AppGridDashboard> createState() => AppGridDashboardController();

@@ -11,7 +11,9 @@ import 'package:flutter_svg/svg.dart';
 import 'package:linagora_design_flutter/linagora_design_flutter.dart';
 
 class AdaptiveScaffoldAppBar extends StatefulWidget {
-  const AdaptiveScaffoldAppBar({super.key});
+  const AdaptiveScaffoldAppBar({super.key, required this.supportArea});
+
+  final String supportArea;
 
   @override
   State<AdaptiveScaffoldAppBar> createState() => _AdaptiveScaffoldAppBarState();
@@ -40,7 +42,11 @@ class _AdaptiveScaffoldAppBarState extends State<AdaptiveScaffoldAppBar> {
                     const _LeadingAppBarWidget(),
                     if (AppConfig.appGridDashboardAvailable &&
                         PlatformInfos.isWeb)
-                      const Expanded(child: AppGridDashboard()),
+                      Expanded(
+                        child: AppGridDashboard(
+                          supportArea: widget.supportArea,
+                        ),
+                      ),
                   ],
                 ),
               ),

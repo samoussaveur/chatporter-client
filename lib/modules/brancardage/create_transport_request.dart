@@ -1,3 +1,4 @@
+import 'package:twake_chat/modules/support/support_menu.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:uuid/uuid.dart';
@@ -306,6 +307,7 @@ class CreateTransportRequestState extends State<CreateTransportRequest> {
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(
       title: Text(_recap ? 'Vérifier la demande' : 'Nouvelle demande'),
+      actions: [SupportMenu(token: widget.api.token, area: 'transport')],
       leading: BackButton(
         onPressed: _busy
             ? null

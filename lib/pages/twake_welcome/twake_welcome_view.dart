@@ -1,3 +1,4 @@
+import 'package:twake_chat/modules/support/support_entry.dart';
 import 'package:twake_chat/config/app_config.dart';
 import 'package:twake_chat/pages/twake_welcome/twake_welcome.dart';
 import 'package:twake_chat/pages/twake_welcome/twake_welcome_view_style.dart';
@@ -17,17 +18,19 @@ class TwakeWelcomeView extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return TwakeWelcomeScreen(
-      appBar: controller.widget.arg?.isAddAnotherAccount == true
-          ? AppBar(
-              backgroundColor: Colors.transparent,
-              leading: TwakeIconButton(
+      appBar: AppBar(
+        backgroundColor: Colors.transparent,
+        automaticallyImplyLeading: false,
+        leading: controller.widget.arg?.isAddAnotherAccount == true
+            ? TwakeIconButton(
                 icon: Icons.arrow_back_ios,
                 onTap: () => context.pop(),
                 tooltip: L10n.of(context)!.back,
-              ),
-              elevation: 0,
-            )
-          : null,
+              )
+            : null,
+        elevation: 0,
+        actions: const [GuestSupportAction()],
+      ),
       focusColor: Colors.transparent,
       hoverColor: Colors.transparent,
       highlightColor: Colors.transparent,

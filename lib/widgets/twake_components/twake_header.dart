@@ -1,3 +1,4 @@
+import 'package:twake_chat/modules/support/support_menu.dart';
 import 'package:twake_chat/di/global/get_it_initializer.dart';
 import 'package:twake_chat/presentation/enum/chat_list/chat_list_enum.dart';
 import 'package:twake_chat/presentation/model/chat_list/chat_selection_actions.dart';
@@ -105,6 +106,13 @@ class _TwakeHeaderState extends State<TwakeHeader>
             ? TwakeAppBar(
                 title: L10n.of(context)!.chats,
                 context: context,
+                actions: [
+                  SupportMenu(
+                    token: widget.client.accessToken,
+                    area: 'messaging',
+                    localFallback: true,
+                  ),
+                ],
                 connectionStatusHeaderWidget:
                     widget.connectionStatusHeaderWidget,
               )

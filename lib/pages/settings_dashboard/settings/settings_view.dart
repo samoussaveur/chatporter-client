@@ -1,5 +1,6 @@
 import 'package:twake_chat/modules/activity/activity_page.dart';
 import 'package:twake_chat/modules/administration/administration_page.dart';
+import 'package:twake_chat/modules/support/support_entry.dart';
 import 'package:twake_chat/di/global/get_it_initializer.dart';
 import 'package:twake_chat/presentation/widget_keys/widget_keys.dart';
 import 'package:twake_chat/pages/settings_dashboard/settings/settings_item_builder.dart';
@@ -54,6 +55,10 @@ class SettingsView extends StatelessWidget {
             ),
             AdministrationEntry(
               key: ObjectKey(controller.client),
+              token: controller.client.accessToken,
+            ),
+            SupportEntry(
+              key: ValueKey((SupportEntry, controller.client)),
               token: controller.client.accessToken,
             ),
             Padding(

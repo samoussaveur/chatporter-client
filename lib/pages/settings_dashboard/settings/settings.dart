@@ -15,7 +15,7 @@ import 'package:twake_chat/presentation/extensions/client_extension.dart';
 import 'package:twake_chat/utils/dialog/twake_dialog.dart';
 import 'package:twake_chat/domain/keychain_sharing/keychain_sharing_manager.dart';
 import 'package:twake_chat/utils/platform_infos.dart';
-import 'package:twake_chat/utils/url_launcher.dart';
+import 'package:twake_chat/modules/support/support_entry.dart';
 import 'package:twake_chat/widgets/matrix.dart';
 import 'package:twake_chat/widgets/twake_app.dart';
 import 'package:flutter/material.dart';
@@ -269,7 +269,7 @@ class SettingsController extends State<Settings> with ConnectPageMixin {
         }
         break;
       case SettingEnum.help:
-        UrlLauncher(context, url: AppConfig.supportUrl).openUrlInAppBrowser();
+        await openSupportCenter(context, client.accessToken);
         break;
       case SettingEnum.about:
         PlatformInfos.showAboutDialogFullScreen();

@@ -1,3 +1,4 @@
+import 'package:twake_chat/modules/support/support_menu.dart';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 
@@ -516,6 +517,11 @@ class _AdministrationPageState extends State<AdministrationPage> {
       appBar: AppBar(
         title: const Text('Administration'),
         actions: [
+          SupportMenu(
+            token: widget.token,
+            area: 'admin',
+            overflow: MediaQuery.sizeOf(context).width < 520,
+          ),
           IconButton(
             tooltip: 'Actualiser',
             onPressed: _saving ? null : _refresh,

@@ -2,6 +2,7 @@ import 'package:twake_chat/widgets/context_menu_builder_ios_paste_without_permis
 import 'package:flutter/material.dart';
 
 import 'package:twake_chat/generated/l10n/app_localizations.dart';
+import 'package:twake_chat/modules/support/support_entry.dart';
 
 import 'package:twake_chat/widgets/layouts/login_scaffold.dart';
 import 'package:linagora_design_flutter/linagora_design_flutter.dart';
@@ -19,6 +20,7 @@ class LoginView extends StatelessWidget {
       appBar: AppBar(
         leading: controller.loading ? null : const BackButton(),
         automaticallyImplyLeading: !controller.loading,
+        actions: [if (!controller.loading) const GuestSupportAction()],
       ),
       body: SafeArea(
         child: AutofillGroup(

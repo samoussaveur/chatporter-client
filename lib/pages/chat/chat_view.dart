@@ -1,3 +1,4 @@
+import 'package:twake_chat/modules/support/support_menu.dart';
 import 'package:twake_chat/pages/chat/chat.dart';
 import 'package:twake_chat/widgets/twake_components/unread_count_badge.dart';
 import 'package:twake_chat/pages/chat/chat_app_bar_title.dart';
@@ -149,6 +150,12 @@ class ChatView extends StatelessWidget with MessageContentMixin {
                   ),
                 ),
                 actions: [
+                  if (!controller.selectMode)
+                    SupportMenu(
+                      token: Matrix.of(context).client.accessToken,
+                      area: 'messaging',
+                      localFallback: true,
+                    ),
                   if (!controller.selectMode)
                     Padding(
                       padding: ChatViewStyle.paddingTrailing(context),

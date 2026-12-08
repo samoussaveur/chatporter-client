@@ -1,3 +1,5 @@
+import 'package:twake_chat/modules/support/support_menu.dart';
+import 'package:twake_chat/widgets/matrix.dart';
 import 'package:twake_chat/di/global/get_it_initializer.dart';
 import 'package:twake_chat/pages/contacts_tab/contacts_appbar_style.dart';
 import 'package:twake_chat/pages/contacts_tab/widgets/add_contact/add_contact_dialog.dart';
@@ -33,6 +35,11 @@ class ContactsAppBar extends StatelessWidget {
           title: L10n.of(context)!.contacts,
           context: context,
           actions: [
+            SupportMenu(
+              token: Matrix.of(context).client.accessToken,
+              area: 'contacts',
+              localFallback: true,
+            ),
             Padding(
               padding: PlatformInfos.isMobile
                   ? EdgeInsets.zero

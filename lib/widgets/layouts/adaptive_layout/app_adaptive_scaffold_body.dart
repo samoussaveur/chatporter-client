@@ -1,3 +1,4 @@
+import 'package:twake_chat/modules/support/support_menu.dart';
 import 'dart:async';
 import 'package:twake_chat/config/go_routes/app_routes.dart';
 
@@ -165,9 +166,24 @@ class AppAdaptiveScaffoldBodyController extends State<AppAdaptiveScaffoldBody>
 
   MatrixState get matrix => Matrix.of(context);
 
+  void _notifySupportSection() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final area = switch (activeNavigationBarNotifier.value) {
+        AdaptiveDestinationEnum.contacts => 'contacts',
+        AdaptiveDestinationEnum.settings => 'settings',
+        AdaptiveDestinationEnum.brancardage => 'transport',
+        AdaptiveDestinationEnum.rooms => 'messaging',
+      };
+      SupportSectionChanged(area).dispatch(context);
+    });
+  }
+
   @override
   void initState() {
     super.initState();
+    activeNavigationBarNotifier.addListener(_notifySupportSection);
+    _notifySupportSection();
     activeRoomIdNotifier.value = widget.activeRoomId;
     resetLocationPathWithLoginToken();
     // Initial sharing intent is now handled in chat_list.dart after _trySync completes

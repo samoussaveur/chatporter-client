@@ -53,3 +53,7 @@ Le fork utilise la base Twake Chat **2.25.0**. Suivre la [documentation de compi
 Le catalogue public contient des lieux inventés. Les demandes et leurs échanges sont stockés dans PostgreSQL, séparément des conversations Matrix chiffrées de bout en bout. Les adaptateurs HL7 v2.6 et FHIR R4 du service sont testables sur données fictives. Le raccordement à un SIH et le préremplissage restent à réaliser.
 
 Les profils affichent le poste et le service rattaché. Les Admins peuvent les renseigner à la création ou les modifier depuis Administration. Depuis la fiche du créateur, l’ajout au carnet confirme l’enregistrement sur la demande ouverte.
+
+## Centre de support
+
+Les Réglages donnent accès aux tickets personnels et à la console de traitement pour les administrateurs. Le menu contextuel permet de déposer un signalement depuis les écrans de travail. Le parcours invité est disponible depuis la connexion. Il utilise une référence et un code privé, avec une adresse e-mail facultative. Les images peuvent être recadrées et masquées avant envoi. Les listes de brancardage utilisent des lectures automatiques légères et rafraîchissent les compteurs séparément.

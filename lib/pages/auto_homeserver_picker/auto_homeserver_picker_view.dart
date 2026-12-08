@@ -1,3 +1,4 @@
+import 'package:twake_chat/modules/support/support_entry.dart';
 import 'package:twake_chat/pages/auto_homeserver_picker/auto_homeserver_picker.dart';
 import 'package:twake_chat/pages/auto_homeserver_picker/auto_homeserver_picker_state.dart';
 import 'package:twake_chat/pages/auto_homeserver_picker/auto_homeserver_picker_view_style.dart';
@@ -57,6 +58,11 @@ class AutoHomeserverPickerView extends StatelessWidget {
                   child: const SizedBox(),
                 ),
               ],
+            ),
+            const PositionedDirectional(
+              top: 0,
+              end: 0,
+              child: SafeArea(child: GuestSupportAction()),
             ),
             Positioned(
               bottom: 0,

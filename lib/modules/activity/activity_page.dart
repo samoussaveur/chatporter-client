@@ -1,3 +1,4 @@
+import 'package:twake_chat/modules/support/support_menu.dart';
 import 'dart:convert';
 
 import 'package:file_saver/file_saver.dart';
@@ -278,7 +279,15 @@ window.addEventListener('load', () => window.print(), { once: true });
       return Scaffold(
         appBar: AppBar(
           title: const Text('Activité de brancardage'),
-          actions: [_export(report), const SizedBox(width: 8)],
+          actions: [
+            _export(report),
+            SupportMenu(
+              token: widget.token,
+              area: 'activity',
+              overflow: MediaQuery.sizeOf(context).width < 520,
+            ),
+            const SizedBox(width: 8),
+          ],
         ),
         body: SafeArea(
           child: LayoutBuilder(
