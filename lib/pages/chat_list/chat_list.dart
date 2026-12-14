@@ -52,6 +52,7 @@ class ChatList extends StatefulWidget {
   final ValueNotifier<String?> activeRoomIdNotifier;
 
   final Widget? bottomNavigationBar;
+  final bool isActive;
 
   final VoidCallback? onOpenSettings;
 
@@ -61,6 +62,7 @@ class ChatList extends StatefulWidget {
     super.key,
     required this.activeRoomIdNotifier,
     this.bottomNavigationBar,
+    this.isActive = true,
     this.onOpenSettings,
     this.adaptiveScaffoldBodyArgs,
   });
@@ -947,6 +949,7 @@ class ChatListController extends State<ChatList>
     return ChatListView(
       controller: this,
       bottomNavigationBar: widget.bottomNavigationBar,
+      isActive: widget.isActive,
       onOpenSearchPageInMultipleColumns: onOpenSearchPageInMultipleColumns,
       onTapBottomNavigation: _onTapBottomNavigation,
     );

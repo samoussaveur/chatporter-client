@@ -270,8 +270,12 @@ class SettingsController extends State<Settings> with ConnectPageMixin {
         break;
       case SettingEnum.help:
         await openSupportCenter(context, client.accessToken);
+        if (mounted && optionsSelectNotifier.value == settingEnum) {
+          optionsSelectNotifier.value = null;
+        }
         break;
       case SettingEnum.about:
+        optionsSelectNotifier.value = null;
         PlatformInfos.showAboutDialogFullScreen();
       case SettingEnum.logout:
         logoutAction();

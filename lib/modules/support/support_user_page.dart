@@ -170,11 +170,26 @@ class _SupportUserPageState extends State<SupportUserPage> {
                                 textAlign: TextAlign.center,
                               ),
                             )
-                          : SupportUserDetail(
-                              key: ValueKey(selected),
-                              api: _api,
-                              id: selected,
-                              onChanged: _reload,
+                          : Column(
+                              children: [
+                                Align(
+                                  alignment: AlignmentDirectional.centerEnd,
+                                  child: IconButton(
+                                    tooltip: 'Fermer le détail du ticket',
+                                    onPressed: () =>
+                                        setState(() => _selected = null),
+                                    icon: const Icon(Icons.close),
+                                  ),
+                                ),
+                                Expanded(
+                                  child: SupportUserDetail(
+                                    key: ValueKey(selected),
+                                    api: _api,
+                                    id: selected,
+                                    onChanged: _reload,
+                                  ),
+                                ),
+                              ],
                             ),
                     ),
                   ],
@@ -267,6 +282,7 @@ class _SupportUserPageState extends State<SupportUserPage> {
             }
 
             return ListView(
+              key: PageStorageKey(('tickets', _archives, _offset)),
               children: [
                 for (final ticket in items)
                   ListTile(

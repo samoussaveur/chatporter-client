@@ -44,7 +44,10 @@ class ContactsTabView extends StatelessWidget {
               final person = await Navigator.of(context)
                   .push<Map<String, dynamic>>(
                     MaterialPageRoute(
-                      builder: (_) => StaffDirectoryPage(token: token),
+                      builder: (_) => StaffDirectoryPage(
+                        token: token,
+                        session: contactsController.staffDirectorySession,
+                      ),
                     ),
                   );
               if (!context.mounted ||

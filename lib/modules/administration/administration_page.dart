@@ -3,7 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 
 import '../brancardage/brancardage_api.dart';
-import '../brancardage/transport_locations.dart';
+import 'professional_management.dart';
 
 const _roles = {
   'standard': 'Standard',
@@ -66,21 +66,60 @@ class _AdministrationEntryState extends State<AdministrationEntry> {
     }
   }
 
+  late final Future<bool> _professionalAllowed = _checkProfessional();
+
+  Future<bool> _checkProfessional() async {
+    final token = widget.token;
+    if (token == null || token.isEmpty) return false;
+    final api = BrancardageApi(token);
+    try {
+      return (await api.call('professional-catalog'))['can_manage'] == true;
+    } catch (_) {
+      return false;
+    } finally {
+      api.close();
+    }
+  }
+
   @override
-  Widget build(BuildContext context) => FutureBuilder<bool>(
-    future: _allowed,
-    builder: (context, snapshot) => snapshot.data == true
-        ? ListTile(
-            leading: const Icon(Icons.admin_panel_settings_outlined),
-            title: const Text('Administration'),
-            trailing: const Icon(Icons.chevron_right),
-            onTap: () => Navigator.of(context, rootNavigator: true).push<void>(
-              MaterialPageRoute(
-                builder: (_) => AdministrationPage(token: widget.token!),
-              ),
-            ),
-          )
-        : const SizedBox.shrink(),
+  Widget build(BuildContext context) => Column(
+    mainAxisSize: MainAxisSize.min,
+    children: [
+      FutureBuilder<bool>(
+        future: _allowed,
+        builder: (context, snapshot) => snapshot.data == true
+            ? ListTile(
+                leading: const Icon(Icons.admin_panel_settings_outlined),
+                title: const Text('Administration'),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: () =>
+                    Navigator.of(context, rootNavigator: true).push<void>(
+                      MaterialPageRoute(
+                        builder: (_) =>
+                            AdministrationPage(token: widget.token!),
+                      ),
+                    ),
+              )
+            : const SizedBox.shrink(),
+      ),
+      FutureBuilder<bool>(
+        future: _professionalAllowed,
+        builder: (context, snapshot) => snapshot.data == true
+            ? ListTile(
+                leading: const Icon(Icons.badge_outlined),
+                title: const Text('Profils professionnels et postes'),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: () =>
+                    Navigator.of(context, rootNavigator: true).push<void>(
+                      MaterialPageRoute(
+                        builder: (_) =>
+                            ProfessionalManagementPage(token: widget.token!),
+                      ),
+                    ),
+              )
+            : const SizedBox.shrink(),
+      ),
+    ],
   );
 }
 
@@ -245,6 +284,9 @@ class _AdministrationPageState extends State<AdministrationPage> {
     final password = TextEditingController();
     var job = '';
     var service = '';
+    final catalog = action == 'create'
+        ? _api.call('professional-catalog')
+        : null;
     final needsName = action == 'create' || action == 'rename';
     final needsPassword = const [
       'create',
@@ -291,6 +333,7 @@ class _AdministrationPageState extends State<AdministrationPage> {
                     service,
                     (value) => job = value,
                     (value) => service = value,
+                    catalog!,
                   ),
                 if (needsPassword)
                   TextFormField(
@@ -385,47 +428,16 @@ class _AdministrationPageState extends State<AdministrationPage> {
     String service,
     ValueChanged<String> onJob,
     ValueChanged<String> onService,
-  ) {
-    final services = {
-      'Médecine',
-      'Chirurgie',
-      'Imagerie',
-      'Brancardage',
-      'Urgences',
-      'Laboratoire',
-      'Coordination des soins',
-      'Systèmes d’information',
-      'Services généraux',
-      for (final place in transportLocations)
-        if ((place['parent_id'] ?? '').isEmpty &&
-            (place['name'] ?? '').isNotEmpty)
-          place['name']!,
-      if (service.isNotEmpty) service,
-    }.toList()..sort();
-
-    return [
-      TextFormField(
-        initialValue: job,
-        maxLength: 100,
-        decoration: const InputDecoration(labelText: 'Intitulé du poste'),
-        onChanged: onJob,
-      ),
-      DropdownButtonFormField<String>(
-        initialValue: service,
-        isExpanded: true,
-        decoration: const InputDecoration(labelText: 'Service rattaché'),
-        items: [
-          const DropdownMenuItem(value: '', child: Text('Non renseigné')),
-          for (final option in services)
-            DropdownMenuItem(
-              value: option,
-              child: Text(option, overflow: TextOverflow.ellipsis),
-            ),
-        ],
-        onChanged: (value) => onService(value ?? ''),
-      ),
-    ];
-  }
+    Future<Map<String, dynamic>> catalog,
+  ) => [
+    ProfessionalFields(
+      catalog: catalog,
+      job: job,
+      service: service,
+      onJob: onJob,
+      onService: onService,
+    ),
+  ];
 
   Future<void> _editProfessionalProfile(Map<String, dynamic> user) async {
     if (_saving) return;
@@ -433,6 +445,7 @@ class _AdministrationPageState extends State<AdministrationPage> {
         user['professional_profile'] as Map<String, dynamic>? ?? const {};
     var job = profile['job_title'] as String? ?? '';
     var service = profile['service_name'] as String? ?? '';
+    final catalog = _api.call('professional-catalog');
     final accepted = await showDialog<bool>(
       context: context,
       builder: (dialog) => AlertDialog(
@@ -445,6 +458,7 @@ class _AdministrationPageState extends State<AdministrationPage> {
               service,
               (value) => job = value,
               (value) => service = value,
+              catalog,
             ),
           ),
         ),

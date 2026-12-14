@@ -538,8 +538,10 @@ class DraftChatRoute extends GoRouteData with $DraftChatRoute {
 
   @override
   FutureOr<String?> redirect(BuildContext context, GoRouterState state) {
-    if ($extra == null) {
-      return const RoomsRoute().location;
+    if ($extra?['receiverId']?.trim().isNotEmpty != true) {
+      return FirstColumnInnerRoutes.instance.goRouteAvailableInFirstColumn()
+          ? const NewPrivateChatRoute().location
+          : const RoomsRoute().location;
     }
     return null;
   }

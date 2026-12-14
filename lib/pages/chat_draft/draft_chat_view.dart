@@ -39,7 +39,19 @@ class DraftChatView extends StatelessWidget {
     return ValueListenableBuilder<bool>(
       valueListenable: controller.isSendingNotifier,
       builder: (context, isIgnorePointer, child) {
-        return IgnorePointer(ignoring: isIgnorePointer, child: child);
+        return ValueListenableBuilder(
+          valueListenable: controller.sendController,
+          builder: (context, _, child) => PopScope(
+            canPop: !controller.blocksDraftExit,
+            onPopInvokedWithResult: (didPop, _) {
+              if (!didPop && controller.blocksDraftExit) {
+                controller.closeDraft();
+              }
+            },
+            child: child!,
+          ),
+          child: IgnorePointer(ignoring: isIgnorePointer, child: child),
+        );
       },
       child: KeyboardDismissOnTap(
         child: Scaffold(
@@ -62,7 +74,7 @@ class DraftChatView extends StatelessWidget {
                           child: TwakeIconButton(
                             tooltip: L10n.of(context)!.back,
                             icon: Icons.arrow_back_ios,
-                            onTap: () => context.pop(),
+                            onTap: controller.closeDraft,
                             paddingAll: 8.0,
                             margin: const EdgeInsets.symmetric(vertical: 12.0),
                           ),

@@ -208,14 +208,18 @@ class _ColumnPageView extends StatelessWidget {
             bottomNavigationBar: _bottomNavigationBarBuilder(context),
           ),
         ),
-        ChatList(
-          bottomNavigationBar: _triggerPageViewBuilder(
-            navigatorBarType: AdaptiveDestinationEnum.rooms,
-            navigatorBarWidget: _bottomNavigationBarBuilder(context),
+        ValueListenableBuilder(
+          valueListenable: activeNavigationBarNotifier,
+          builder: (context, destination, _) => ChatList(
+            bottomNavigationBar: _triggerPageViewBuilder(
+              navigatorBarType: AdaptiveDestinationEnum.rooms,
+              navigatorBarWidget: _bottomNavigationBarBuilder(context),
+            ),
+            activeRoomIdNotifier: activeRoomIdNotifier,
+            isActive: destination == AdaptiveDestinationEnum.rooms,
+            onOpenSettings: onOpenSettings,
+            adaptiveScaffoldBodyArgs: adaptiveScaffoldBodyArgs,
           ),
-          activeRoomIdNotifier: activeRoomIdNotifier,
-          onOpenSettings: onOpenSettings,
-          adaptiveScaffoldBodyArgs: adaptiveScaffoldBodyArgs,
         ),
         _triggerPageViewBuilder(
           navigatorBarType: AdaptiveDestinationEnum.settings,

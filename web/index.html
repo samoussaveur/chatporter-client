@@ -77,52 +77,65 @@
       </div>
     </aside>
 
+    <div id="chatporter-startup-status" hidden
+         style="position: fixed; inset: 0; z-index: 10000; align-content: center; padding: 24px; text-align: center; color: #17243b; background: white; font: 1rem system-ui, sans-serif;">
+      <p role="status">ChatPorter n’a pas pu terminer le chargement.</p>
+      <button type="button" onclick="window.location.reload()">Réessayer</button>
+    </div>
+
     <script>
-      window.addEventListener("load", function (ev) {
-        // Download main.dart.js
-        {{flutter_js}}
-        {{flutter_build_config}}
+      window.addEventListener("load", async function () {
+        const status = document.getElementById("chatporter-startup-status");
+        let started = false;
+        const showStartupError = () => {
+          if (!started) status.hidden = false;
+        };
+        const timeout = window.setTimeout(showStartupError, 20000);
+        window.addEventListener("flutter-first-frame", () => {
+          started = true;
+          window.clearTimeout(timeout);
+          status.remove();
+        }, { once: true });
 
-        initialTchatApp();
+        try {
+          {{flutter_js}}
+          {{flutter_build_config}}
+          initialTchatApp();
 
-        if ('serviceWorker' in navigator) {
-          navigator
-            .serviceWorker
-            .getRegistrations()
-            .then(async function(registrations) {
+          const workers = navigator.serviceWorker;
+          if (workers) {
+            try {
+              const registrations = await workers.getRegistrations();
+              await Promise.all(registrations
+                .filter(registration => {
+                  const script = (registration.active || registration.installing || registration.waiting || {}).scriptURL || "";
+                  return !script.includes("push_sw.js");
+                })
+                .map(registration => registration.unregister()));
+            } catch (error) {
+              console.warn("Nettoyage des anciens service workers indisponible.", error);
+            }
+          }
+
+          await _flutter.loader.load({
+            config: { useLocalCanvasKit: true },
+            onEntrypointLoaded: async engineInitializer => {
               try {
-                // Purge stale Flutter/legacy service workers (cache-busting workaround),
-                // but KEEP our Web Push SW so background notifications survive reloads.
-                await Promise.all(registrations.map(function(registration) {
-                  var url = (registration.active || registration.installing || registration.waiting || {}).scriptURL || '';
-                  if (url.indexOf('push_sw.js') !== -1) return Promise.resolve();
-                  return registration.unregister();
-                }));
-              } catch (error) {
-                console.log('[Twake Chat] Error unregistering service worker: ', error);
-              }
-              _flutter.loader.load({
-                onEntrypointLoaded: async function(engineInitializer) {
-                  const appRunner = await engineInitializer.initializeEngine({useColorEmoji: true});
-                  await setTimeout( async function () {
-                    await appRunner.runApp();
-                    // Register after runApp so this load's unregister sweep can't catch it.
-                    navigator.serviceWorker.register('push_sw.js').catch(function (error) {
-                      console.log('[Twake Chat] Error registering push service worker: ', error);
-                    });
-                  }, 2000);
+                const runner = await engineInitializer.initializeEngine({ useColorEmoji: true });
+                await runner.runApp();
+                if (workers) {
+                  workers.register("push_sw.js").catch(error =>
+                    console.warn("Notifications web indisponibles.", error));
                 }
-              });
-            });
-        } else {
-          _flutter.loader.load({
-            onEntrypointLoaded: async function (engineInitializer) {
-              const appRunner = await engineInitializer.initializeEngine({useColorEmoji: true});
-              await setTimeout( async function () {
-                await appRunner.runApp();
-              }, 2000);
-            },
+              } catch (error) {
+                console.error("Démarrage Flutter impossible.", error);
+                showStartupError();
+              }
+            }
           });
+        } catch (error) {
+          console.error("Chargement de ChatPorter impossible.", error);
+          showStartupError();
         }
       });
     </script>

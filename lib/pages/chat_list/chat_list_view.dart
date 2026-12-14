@@ -19,6 +19,7 @@ import 'package:matrix/matrix.dart';
 class ChatListView extends StatelessWidget {
   final ChatListController controller;
   final Widget? bottomNavigationBar;
+  final bool isActive;
   final VoidCallback? onOpenSearchPageInMultipleColumns;
   final ChatListBottomNavigatorBarIcon onTapBottomNavigation;
 
@@ -28,6 +29,7 @@ class ChatListView extends StatelessWidget {
     super.key,
     required this.controller,
     this.bottomNavigationBar,
+    this.isActive = true,
     this.onOpenSearchPageInMultipleColumns,
     required this.onTapBottomNavigation,
   });
@@ -35,114 +37,147 @@ class ChatListView extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return ValueListenableBuilder(
-      valueListenable: controller.matrixState.voiceMessageEvent,
-      builder: (context, hasEvent, child) {
-        return Scaffold(
-          backgroundColor: LinagoraSysColors.material().onPrimary,
-          appBar: PreferredSize(
-            preferredSize: ChatListViewStyle.preferredSizeAppBar(
-              hasAudioEvent: hasEvent != null && PlatformInfos.isMobile,
+      valueListenable: controller.selectModeNotifier,
+      builder: (context, _, child) => PopScope(
+        canPop: !isActive || !controller.isSelectMode,
+        onPopInvokedWithResult: (didPop, _) {
+          if (!didPop && isActive && controller.isSelectMode) {
+            controller.onClickClearSelection();
+          }
+        },
+        child: Focus(
+          onKeyEvent: (_, event) {
+            if (event is KeyDownEvent &&
+                event.logicalKey == LogicalKeyboardKey.escape &&
+                isActive &&
+                controller.isSelectMode) {
+              controller.onClickClearSelection();
+              return KeyEventResult.handled;
+            }
+            return KeyEventResult.ignored;
+          },
+          child: child!,
+        ),
+      ),
+      child: ValueListenableBuilder(
+        valueListenable: controller.matrixState.voiceMessageEvent,
+        builder: (context, hasEvent, child) {
+          return Scaffold(
+            backgroundColor: LinagoraSysColors.material().onPrimary,
+            appBar: PreferredSize(
+              preferredSize: ChatListViewStyle.preferredSizeAppBar(
+                hasAudioEvent: hasEvent != null && PlatformInfos.isMobile,
+              ),
+              child: ChatListHeader(
+                onOpenSearchPageInMultipleColumns:
+                    onOpenSearchPageInMultipleColumns,
+                controller: controller,
+              ),
             ),
-            child: ChatListHeader(
-              onOpenSearchPageInMultipleColumns:
-                  onOpenSearchPageInMultipleColumns,
-              controller: controller,
-            ),
-          ),
-          bottomNavigationBar: ValueListenableBuilder(
-            valueListenable: controller.conversationSelectionNotifier,
-            builder: (context, conversationSelection, __) {
-              if (conversationSelection.isNotEmpty) {
-                return ChatListBottomNavigator(
-                  bottomNavigationActionsWidget: controller
-                      .bottomNavigationActionsWidget(
-                        paddingIcon: ChatListBottomNavigatorStyle.paddingIcon,
-                        iconSize: ChatListBottomNavigatorStyle.iconSize,
-                        width: ChatListBottomNavigatorStyle.width,
-                      ),
-                );
-              } else {
-                return bottomNavigationBar ?? const SizedBox();
-              }
-            },
-          ),
-          body: StreamBuilder<Client>(
-            stream: controller.clientStream,
-            builder: (context, snapshot) {
-              return ChatListBodyView(controller);
-            },
-          ),
-          floatingActionButtonLocation: FloatingActionButtonLocation.endFloat,
-          floatingActionButton: ValueListenableBuilder(
-            valueListenable: controller.selectModeNotifier,
-            builder: (context, _, __) {
-              if (controller.isSelectMode) return const SizedBox();
-              return KeyBoardShortcuts(
-                keysToPress: {
-                  LogicalKeyboardKey.controlLeft,
-                  LogicalKeyboardKey.keyN,
-                },
-                onKeysPressed: () => controller.goToNewPrivateChat(),
-                helpLabel: L10n.of(context)!.newChat,
-                child: !responsiveUtils.isSingleColumnLayout(context)
-                    ? MenuAnchor(
-                        menuChildren: [
-                          MenuItemButton(
-                            leadingIcon: const Icon(Icons.chat),
-                            child: Text(
-                              L10n.of(context)!.newDirectMessage,
-                              style: PopupMenuWidgetStyle.defaultItemTextStyle(
-                                context,
-                              ),
-                            ),
-                            onPressed: () => controller.goToNewPrivateChat(),
-                          ),
-                          MenuItemButton(
-                            leadingIcon: const Icon(Icons.group),
-                            onPressed: () =>
-                                controller.goToNewGroupChat(context),
-                            child: Text(
-                              L10n.of(context)!.newGroupChat,
-                              style: PopupMenuWidgetStyle.defaultItemTextStyle(
-                                context,
-                              ),
-                            ),
-                          ),
-                          MenuItemButton(
-                            leadingIcon: const Icon(Icons.campaign_outlined),
-                            onPressed: () => controller.goToNewFeed(context),
-                            child: Text(
-                              L10n.of(context)!.newFeed,
-                              style: PopupMenuWidgetStyle.defaultItemTextStyle(
-                                context,
-                              ),
-                            ),
-                          ),
-                        ],
-                        style: MenuStyle(
-                          alignment: Alignment.topLeft,
-                          backgroundColor: WidgetStatePropertyAll(
-                            PopupMenuWidgetStyle.defaultMenuColor(context),
-                          ),
+            bottomNavigationBar: ValueListenableBuilder(
+              valueListenable: controller.conversationSelectionNotifier,
+              builder: (context, conversationSelection, __) {
+                if (conversationSelection.isNotEmpty) {
+                  return ChatListBottomNavigator(
+                    bottomNavigationActionsWidget: controller
+                        .bottomNavigationActionsWidget(
+                          paddingIcon: ChatListBottomNavigatorStyle.paddingIcon,
+                          iconSize: ChatListBottomNavigatorStyle.iconSize,
+                          width: ChatListBottomNavigatorStyle.width,
                         ),
-                        builder: (context, menuController, child) {
-                          return TwakeFloatingActionButton(
+                  );
+                } else {
+                  return bottomNavigationBar ?? const SizedBox();
+                }
+              },
+            ),
+            body: StreamBuilder<Client>(
+              stream: controller.clientStream,
+              builder: (context, snapshot) {
+                return ChatListBodyView(controller);
+              },
+            ),
+            floatingActionButtonLocation: FloatingActionButtonLocation.endFloat,
+            floatingActionButton: ValueListenableBuilder(
+              valueListenable: controller.selectModeNotifier,
+              builder: (context, _, __) {
+                if (controller.isSelectMode) return const SizedBox();
+                return KeyBoardShortcuts(
+                  keysToPress: {
+                    LogicalKeyboardKey.controlLeft,
+                    LogicalKeyboardKey.keyN,
+                  },
+                  onKeysPressed: () => controller.goToNewPrivateChat(),
+                  helpLabel: L10n.of(context)!.newChat,
+                  child: !responsiveUtils.isSingleColumnLayout(context)
+                      ? MenuAnchor(
+                          menuChildren: [
+                            MenuItemButton(
+                              leadingIcon: const Icon(Icons.chat),
+                              child: Text(
+                                L10n.of(context)!.newDirectMessage,
+                                style:
+                                    PopupMenuWidgetStyle.defaultItemTextStyle(
+                                      context,
+                                    ),
+                              ),
+                              onPressed: () => controller.goToNewPrivateChat(),
+                            ),
+                            MenuItemButton(
+                              leadingIcon: const Icon(Icons.group),
+                              onPressed: () =>
+                                  controller.goToNewGroupChat(context),
+                              child: Text(
+                                L10n.of(context)!.newGroupChat,
+                                style:
+                                    PopupMenuWidgetStyle.defaultItemTextStyle(
+                                      context,
+                                    ),
+                              ),
+                            ),
+                            MenuItemButton(
+                              leadingIcon: const Icon(Icons.campaign_outlined),
+                              onPressed: () => controller.goToNewFeed(context),
+                              child: Text(
+                                L10n.of(context)!.newFeed,
+                                style:
+                                    PopupMenuWidgetStyle.defaultItemTextStyle(
+                                      context,
+                                    ),
+                              ),
+                            ),
+                          ],
+                          style: MenuStyle(
+                            alignment: Alignment.topLeft,
+                            backgroundColor: WidgetStatePropertyAll(
+                              PopupMenuWidgetStyle.defaultMenuColor(context),
+                            ),
+                          ),
+                          builder: (context, menuController, child) {
+                            return Tooltip(
+                              message: L10n.of(context)!.newChat,
+                              child: TwakeFloatingActionButton(
+                                icon: Icons.mode_edit_outline_outlined,
+                                size: ChatListViewStyle.editIconSize,
+                                onTap: () => menuController.open(),
+                              ),
+                            );
+                          },
+                        )
+                      : Tooltip(
+                          message: L10n.of(context)!.newDirectMessage,
+                          child: TwakeFloatingActionButton(
                             icon: Icons.mode_edit_outline_outlined,
                             size: ChatListViewStyle.editIconSize,
-                            onTap: () => menuController.open(),
-                          );
-                        },
-                      )
-                    : TwakeFloatingActionButton(
-                        icon: Icons.mode_edit_outline_outlined,
-                        size: ChatListViewStyle.editIconSize,
-                        onTap: controller.goToNewPrivateChat,
-                      ),
-              );
-            },
-          ),
-        );
-      },
+                            onTap: controller.goToNewPrivateChat,
+                          ),
+                        ),
+                );
+              },
+            ),
+          );
+        },
+      ),
     );
   }
 }

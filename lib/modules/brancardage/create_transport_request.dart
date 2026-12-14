@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:twake_chat/modules/support/support_menu.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -85,6 +87,56 @@ class CreateTransportRequestState extends State<CreateTransportRequest> {
 
   String? _error;
   String _operation = const Uuid().v4();
+  String? _submittedData;
+  bool _confirmingExit = false;
+
+  bool get _hasDraft =>
+      _fields.values.any((field) => field.text.isNotEmpty) ||
+      _additionalDestinations.isNotEmpty ||
+      _sex != null ||
+      _mode != null ||
+      _timing != 'immediate' ||
+      _oxygen ||
+      _perfused ||
+      _includePatient;
+
+  void _edit() => setState(() {
+    _recap = false;
+    _error = null;
+  });
+
+  Future<void> _back() async {
+    if (_busy || _confirmingExit) return;
+    if (_recap) {
+      _edit();
+      return;
+    }
+    if (!_hasDraft) {
+      Navigator.of(context).pop();
+      return;
+    }
+    _confirmingExit = true;
+    final discard = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Quitter la demande ?'),
+        content: const Text('Les informations saisies seront perdues.'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Continuer la saisie'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Abandonner la saisie'),
+          ),
+        ],
+      ),
+    );
+    _confirmingExit = false;
+    if (mounted && discard == true) Navigator.of(context).pop();
+  }
+
   @override
   void dispose() {
     for (final field in _fields.values) {
@@ -132,11 +184,21 @@ class CreateTransportRequestState extends State<CreateTransportRequest> {
     'perfused': _perfused,
   };
   Future<void> _submit() async {
-    setState(() => _busy = true);
+    if (_busy) return;
+    final data = _data;
+    final encoded = jsonEncode(data);
+    if (_submittedData != null && _submittedData != encoded) {
+      _operation = const Uuid().v4();
+    }
+    _submittedData = encoded;
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
     try {
       final result = await widget.api.call(
         'requests',
-        body: {'operation_id': _operation, 'data': _data},
+        body: {'operation_id': _operation, 'data': data},
       );
       if (mounted) Navigator.pop(context, result);
     } catch (e) {
@@ -304,266 +366,269 @@ class CreateTransportRequestState extends State<CreateTransportRequest> {
   );
 
   @override
-  Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(
-      title: Text(_recap ? 'Vérifier la demande' : 'Nouvelle demande'),
-      actions: [SupportMenu(token: widget.api.token, area: 'transport')],
-      leading: BackButton(
-        onPressed: _busy
-            ? null
-            : () {
-                if (_recap) {
-                  setState(() {
-                    _recap = false;
-                    _operation = const Uuid().v4();
-                  });
-                } else {
-                  Navigator.pop(context);
-                }
-              },
+  Widget build(BuildContext context) => PopScope<Map<String, dynamic>>(
+    canPop: false,
+    onPopInvokedWithResult: (didPop, _) {
+      if (!didPop) _back();
+    },
+    child: Scaffold(
+      appBar: AppBar(
+        title: Text(_recap ? 'Vérifier la demande' : 'Nouvelle demande'),
+        actions: [SupportMenu(token: widget.api.token, area: 'transport')],
+        leading: IconButton(
+          tooltip: MaterialLocalizations.of(context).backButtonTooltip,
+          icon: const BackButtonIcon(),
+          onPressed: _busy ? null : _back,
+        ),
       ),
-    ),
-    body: Center(
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 720),
-        child: Form(
-          key: _form,
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.all(24),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                if (_error != null)
-                  Padding(
-                    padding: const EdgeInsets.only(bottom: 16),
-                    child: Text(
-                      _error!,
-                      style: TextStyle(
-                        color: Theme.of(context).colorScheme.error,
-                      ),
-                    ),
-                  ),
-                Text(widget.requestType.label),
-                const SizedBox(height: 16),
-                if (_recap) ...[
-                  if (_showPatient)
-                    Text(
-                      '${_data['last_name']} ${_data['first_name']}',
-                      style: Theme.of(context).textTheme.headlineSmall,
-                    ),
-                  const SizedBox(height: 16),
-                  Text(
-                    [
-                      if (_showPatient) ...[
-                        'Nom d’usage : ${_data['used_name']}',
-                        'Naissance : ${_data['birth_date']}',
-                        'IPP : ${_data['ipp']}',
-                        'INS : ${_data['ins']}',
-                        'Sexe : $_sex',
-                      ],
-                      if (widget.requestType.involvesPatient) ...[
-                        'Mode : ${_mode == 'a_determiner' ? 'À déterminer' : _mode}',
-                        'Oxygène : ${_oxygen == true ? _data['oxygen_setting'] : 'Non'}',
-                        'Perfusé : ${_perfused == true ? 'Oui' : 'Non'}',
-                        'Protocole : ${_data['protocol']}',
-                        'Praticien responsable : ${_data['practitioner']}',
-                      ],
-                      'Horaire : ${_timing == 'scheduled' ? "${_data['appointment_date']} à ${_data['appointment_time']} (à destination)" : 'Transport immédiat'}',
-                      'Départ : ${_data['origin']}',
-                      'Destination : ${_data['destination']}',
-                      for (final (index, destination)
-                          in _additionalDestinations.indexed)
-                        'Destination ${index + 2} : ${destination.controller.text.trim()}',
-                      'Équipement : ${_data['equipment']}',
-                      'Informations : ${_data['notes']}',
-                    ].join('\n'),
-                  ),
-                  const SizedBox(height: 24),
-                  FilledButton(
-                    onPressed: _busy ? null : _submit,
-                    child: Text(
-                      _busy ? 'Envoi en cours…' : 'Valider la demande',
-                    ),
-                  ),
-                  TextButton(
-                    onPressed: _busy
-                        ? null
-                        : () => setState(() {
-                            _recap = false;
-                            _operation = const Uuid().v4();
-                          }),
-                    child: const Text('Corriger avant envoi'),
-                  ),
-                ] else ...[
-                  const Text(
-                    'Recette : utilisez uniquement des patients fictifs.',
-                  ),
-                  const SizedBox(height: 24),
-                  if (!widget.requestType.involvesPatient)
-                    SwitchListTile(
-                      contentPadding: EdgeInsets.zero,
-                      title: const Text('Ajouter les informations patient'),
-                      value: _includePatient,
-                      onChanged: (value) =>
-                          setState(() => _includePatient = value),
-                    ),
-                  if (_showPatient) ...[
-                    _section('Patient'),
-                    _field('last_name', 'Nom de naissance *', required: true),
-                    _field('first_name', 'Prénom *', required: true),
-                    _field('used_name', 'Nom d’usage (facultatif)'),
-                    _field(
-                      'birth_date',
-                      'Date de naissance * — JJ/MM/AAAA',
-                      required: true,
-                    ),
-                    _choice('Sexe *', _sex, {
-                      'F': 'Féminin',
-                      'M': 'Masculin',
-                      'autre': 'Autre / non précisé',
-                    }, (v) => setState(() => _sex = v)),
-                    _field('ipp', 'IPP (facultatif)'),
-                    _field('ins', 'INS (facultatif)'),
-                    const Text(
-                      'INS issue du dossier patient ; aucune qualification effectuée ici.',
-                    ),
-                  ],
-                  _section('Trajet et horaire'),
-                  _choice(
-                    'Délai *',
-                    _timing,
-                    {
-                      'immediate': 'Transport immédiat',
-                      'scheduled': 'Rendez-vous programmé',
-                    },
-                    (v) => setState(() => _timing = v ?? 'immediate'),
-                  ),
-                  if (_timing == 'scheduled') ...[
-                    _field(
-                      'appointment_date',
-                      'Date du rendez-vous * — AAAA-MM-JJ',
-                      required: true,
-                    ),
-                    _field(
-                      'appointment_time',
-                      'Heure du rendez-vous * — HH:MM',
-                      required: true,
-                    ),
-                    const Text('Heure attendue à destination, pas de départ.'),
-                    const SizedBox(height: 16),
-                  ],
-                  _location(
-                    'origin',
-                    'Lieu de départ *',
-                    _fields['origin']!,
-                    (place) => _originLocation = place,
-                    validationKey: _locationValidation['origin'],
-                  ),
-                  _location(
-                    'destination',
-                    'Destination *',
-                    _fields['destination']!,
-                    (place) => _destinationLocation = place,
-                    validationKey: _locationValidation['destination'],
-                  ),
-                  if (widget.requestType == TransportRequestType.specimen) ...[
-                    for (final (index, destination)
-                        in _additionalDestinations.indexed)
-                      Row(
-                        key: ObjectKey(destination),
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Expanded(
-                            child: _location(
-                              destination,
-                              'Destination ${index + 2} *',
-                              destination.controller,
-                              (place) => destination.selection = place,
-                            ),
-                          ),
-                          IconButton(
-                            tooltip: 'Retirer la destination ${index + 2}',
-                            icon: const Icon(Icons.remove_circle_outline),
-                            onPressed: () {
-                              setState(
-                                () =>
-                                    _additionalDestinations.remove(destination),
-                              );
-                              WidgetsBinding.instance.addPostFrameCallback(
-                                (_) => destination.controller.dispose(),
-                              );
-                            },
-                          ),
-                        ],
-                      ),
-                    Align(
-                      alignment: AlignmentDirectional.centerStart,
-                      child: TextButton.icon(
-                        onPressed: () => setState(
-                          () => _additionalDestinations.add(
-                            _AdditionalDestination(),
+      body: Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 720),
+          child: Form(
+            key: _form,
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.all(24),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  if (_error != null)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 16),
+                      child: Semantics(
+                        liveRegion: true,
+                        child: Text(
+                          _error!,
+                          style: TextStyle(
+                            color: Theme.of(context).colorScheme.error,
                           ),
                         ),
-                        icon: const Icon(Icons.add),
-                        label: const Text('Ajouter une destination'),
                       ),
                     ),
-                  ],
-                  if (widget.requestType.involvesPatient) ...[
-                    _choice('Mode de transport *', _mode, {
-                      'marche': 'Marche',
-                      'fauteuil': 'Fauteuil',
-                      'a_determiner': 'À déterminer',
-                      'brancard': 'Brancard',
-                      'lit': 'Lit',
-                    }, (v) => setState(() => _mode = v)),
-                    _section('3 · Conditions de transport'),
-                    _choice(
-                      'Oxygène *',
-                      _oxygen,
-                      {true: 'Oui', false: 'Non'},
-                      (v) => setState(() {
-                        _oxygen = v ?? false;
-                      }),
+                  Text(widget.requestType.label),
+                  const SizedBox(height: 16),
+                  if (_recap) ...[
+                    if (_showPatient)
+                      Text(
+                        '${_data['last_name']} ${_data['first_name']}',
+                        style: Theme.of(context).textTheme.headlineSmall,
+                      ),
+                    const SizedBox(height: 16),
+                    Text(
+                      [
+                        if (_showPatient) ...[
+                          'Nom d’usage : ${_data['used_name']}',
+                          'Naissance : ${_data['birth_date']}',
+                          'IPP : ${_data['ipp']}',
+                          'INS : ${_data['ins']}',
+                          'Sexe : $_sex',
+                        ],
+                        if (widget.requestType.involvesPatient) ...[
+                          'Mode : ${_mode == 'a_determiner' ? 'À déterminer' : _mode}',
+                          'Oxygène : ${_oxygen == true ? _data['oxygen_setting'] : 'Non'}',
+                          'Perfusé : ${_perfused == true ? 'Oui' : 'Non'}',
+                          'Protocole : ${_data['protocol']}',
+                          'Praticien responsable : ${_data['practitioner']}',
+                        ],
+                        'Horaire : ${_timing == 'scheduled' ? "${_data['appointment_date']} à ${_data['appointment_time']} (à destination)" : 'Transport immédiat'}',
+                        'Départ : ${_data['origin']}',
+                        'Destination : ${_data['destination']}',
+                        for (final (index, destination)
+                            in _additionalDestinations.indexed)
+                          'Destination ${index + 2} : ${destination.controller.text.trim()}',
+                        'Équipement : ${_data['equipment']}',
+                        'Informations : ${_data['notes']}',
+                      ].join('\n'),
                     ),
-                    if (_oxygen == true)
+                    const SizedBox(height: 24),
+                    FilledButton(
+                      onPressed: _busy ? null : _submit,
+                      child: Text(
+                        _busy ? 'Envoi en cours…' : 'Valider la demande',
+                      ),
+                    ),
+                    TextButton(
+                      onPressed: _busy ? null : _edit,
+                      child: const Text('Corriger avant envoi'),
+                    ),
+                  ] else ...[
+                    const Text(
+                      'Recette : utilisez uniquement des patients fictifs.',
+                    ),
+                    const SizedBox(height: 24),
+                    if (!widget.requestType.involvesPatient)
+                      SwitchListTile(
+                        contentPadding: EdgeInsets.zero,
+                        title: const Text('Ajouter les informations patient'),
+                        value: _includePatient,
+                        onChanged: (value) =>
+                            setState(() => _includePatient = value),
+                      ),
+                    if (_showPatient) ...[
+                      _section('Patient'),
+                      _field('last_name', 'Nom de naissance *', required: true),
+                      _field('first_name', 'Prénom *', required: true),
+                      _field('used_name', 'Nom d’usage (facultatif)'),
                       _field(
-                        'oxygen_setting',
-                        'Réglage prescrit avec son unité *',
+                        'birth_date',
+                        'Date de naissance * — JJ/MM/AAAA',
                         required: true,
                       ),
+                      _choice('Sexe *', _sex, {
+                        'F': 'Féminin',
+                        'M': 'Masculin',
+                        'autre': 'Autre / non précisé',
+                      }, (v) => setState(() => _sex = v)),
+                      _field('ipp', 'IPP (facultatif)'),
+                      _field('ins', 'INS (facultatif)'),
+                      const Text(
+                        'INS issue du dossier patient ; aucune qualification effectuée ici.',
+                      ),
+                    ],
+                    _section('Trajet et horaire'),
                     _choice(
-                      'Patient perfusé *',
-                      _perfused,
-                      {true: 'Oui', false: 'Non'},
-                      (v) => setState(() => _perfused = v ?? false),
+                      'Délai *',
+                      _timing,
+                      {
+                        'immediate': 'Transport immédiat',
+                        'scheduled': 'Rendez-vous programmé',
+                      },
+                      (v) => setState(() => _timing = v ?? 'immediate'),
                     ),
+                    if (_timing == 'scheduled') ...[
+                      _field(
+                        'appointment_date',
+                        'Date du rendez-vous * — AAAA-MM-JJ',
+                        required: true,
+                      ),
+                      _field(
+                        'appointment_time',
+                        'Heure du rendez-vous * — HH:MM',
+                        required: true,
+                      ),
+                      const Text(
+                        'Heure attendue à destination, pas de départ.',
+                      ),
+                      const SizedBox(height: 16),
+                    ],
+                    _location(
+                      'origin',
+                      'Lieu de départ *',
+                      _fields['origin']!,
+                      (place) => _originLocation = place,
+                      validationKey: _locationValidation['origin'],
+                    ),
+                    _location(
+                      'destination',
+                      'Destination *',
+                      _fields['destination']!,
+                      (place) => _destinationLocation = place,
+                      validationKey: _locationValidation['destination'],
+                    ),
+                    if (widget.requestType ==
+                        TransportRequestType.specimen) ...[
+                      for (final (index, destination)
+                          in _additionalDestinations.indexed)
+                        Row(
+                          key: ObjectKey(destination),
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Expanded(
+                              child: _location(
+                                destination,
+                                'Destination ${index + 2} *',
+                                destination.controller,
+                                (place) => destination.selection = place,
+                              ),
+                            ),
+                            IconButton(
+                              tooltip: 'Retirer la destination ${index + 2}',
+                              icon: const Icon(Icons.remove_circle_outline),
+                              onPressed: () {
+                                setState(
+                                  () => _additionalDestinations.remove(
+                                    destination,
+                                  ),
+                                );
+                                WidgetsBinding.instance.addPostFrameCallback(
+                                  (_) => destination.controller.dispose(),
+                                );
+                              },
+                            ),
+                          ],
+                        ),
+                      Align(
+                        alignment: AlignmentDirectional.centerStart,
+                        child: TextButton.icon(
+                          onPressed: () => setState(
+                            () => _additionalDestinations.add(
+                              _AdditionalDestination(),
+                            ),
+                          ),
+                          icon: const Icon(Icons.add),
+                          label: const Text('Ajouter une destination'),
+                        ),
+                      ),
+                    ],
+                    if (widget.requestType.involvesPatient) ...[
+                      _choice('Mode de transport *', _mode, {
+                        'marche': 'Marche',
+                        'fauteuil': 'Fauteuil',
+                        'a_determiner': 'À déterminer',
+                        'brancard': 'Brancard',
+                        'lit': 'Lit',
+                      }, (v) => setState(() => _mode = v)),
+                      _section('3 · Conditions de transport'),
+                      _choice(
+                        'Oxygène *',
+                        _oxygen,
+                        {true: 'Oui', false: 'Non'},
+                        (v) => setState(() {
+                          _oxygen = v ?? false;
+                        }),
+                      ),
+                      if (_oxygen == true)
+                        _field(
+                          'oxygen_setting',
+                          'Réglage prescrit avec son unité *',
+                          required: true,
+                        ),
+                      _choice(
+                        'Patient perfusé *',
+                        _perfused,
+                        {true: 'Oui', false: 'Non'},
+                        (v) => setState(() => _perfused = v ?? false),
+                      ),
+                      _field(
+                        'protocol',
+                        'Protocole particulier (facultatif)',
+                        lines: 2,
+                      ),
+                    ],
+                    _field('equipment', 'Équipement à prévoir', lines: 2),
                     _field(
-                      'protocol',
-                      'Protocole particulier (facultatif)',
-                      lines: 2,
+                      'notes',
+                      'Informations utiles au transport',
+                      lines: 3,
+                    ),
+                    if (widget.requestType.involvesPatient) ...[
+                      _section('Praticien responsable'),
+                      _field(
+                        'practitioner',
+                        'Médecin ou praticien responsable (facultatif)',
+                      ),
+                    ],
+                    FilledButton(
+                      onPressed: () {
+                        if (_form.currentState!.validate()) {
+                          setState(() => _recap = true);
+                        }
+                      },
+                      child: const Text('Vérifier avant de valider'),
                     ),
                   ],
-                  _field('equipment', 'Équipement à prévoir', lines: 2),
-                  _field('notes', 'Informations utiles au transport', lines: 3),
-                  if (widget.requestType.involvesPatient) ...[
-                    _section('Praticien responsable'),
-                    _field(
-                      'practitioner',
-                      'Médecin ou praticien responsable (facultatif)',
-                    ),
-                  ],
-                  FilledButton(
-                    onPressed: () {
-                      if (_form.currentState!.validate()) {
-                        setState(() => _recap = true);
-                      }
-                    },
-                    child: const Text('Vérifier avant de valider'),
-                  ),
+                  if (_busy) const LinearProgressIndicator(),
                 ],
-                if (_busy) const LinearProgressIndicator(),
-              ],
+              ),
             ),
           ),
         ),

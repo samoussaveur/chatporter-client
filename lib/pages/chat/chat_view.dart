@@ -13,6 +13,7 @@ import 'package:twake_chat/utils/stream_extension.dart';
 import 'package:twake_chat/widgets/matrix.dart';
 import 'package:twake_chat/widgets/twake_components/twake_icon_button.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:twake_chat/generated/l10n/app_localizations.dart';
 import 'package:linagora_design_flutter/colors/linagora_state_layer.dart';
 import 'package:linagora_design_flutter/colors/linagora_sys_colors.dart';
@@ -103,155 +104,172 @@ class ChatView extends StatelessWidget with MessageContentMixin {
       return const SizedBox.shrink();
     }
 
-    return Focus(
-      focusNode: controller.chatFocusNode,
-      child: StreamBuilder(
-        stream: controller.room!.onUpdate.stream.rateLimit(
-          const Duration(seconds: 1),
-        ),
-        builder: (context, snapshot) => FutureBuilder(
-          future: controller.loadTimelineFuture,
-          builder: (BuildContext context, snapshot) {
-            return Scaffold(
-              backgroundColor: controller.responsive.isMobile(context)
-                  ? LinagoraSysColors.material().background
-                  : LinagoraSysColors.material().onPrimary,
-              appBar: AppBar(
+    return PopScope(
+      canPop: !controller.selectMode,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop && controller.selectMode) controller.clearSelectedEvents();
+      },
+      child: Focus(
+        focusNode: controller.chatFocusNode,
+        onKeyEvent: (_, event) {
+          if (event is KeyDownEvent &&
+              event.logicalKey == LogicalKeyboardKey.escape &&
+              controller.selectMode) {
+            controller.clearSelectedEvents();
+            return KeyEventResult.handled;
+          }
+          return KeyEventResult.ignored;
+        },
+        child: StreamBuilder(
+          stream: controller.room!.onUpdate.stream.rateLimit(
+            const Duration(seconds: 1),
+          ),
+          builder: (context, snapshot) => FutureBuilder(
+            future: controller.loadTimelineFuture,
+            builder: (BuildContext context, snapshot) {
+              return Scaffold(
                 backgroundColor: controller.responsive.isMobile(context)
-                    ? LinagoraSysColors.material().surface
+                    ? LinagoraSysColors.material().background
                     : LinagoraSysColors.material().onPrimary,
-                automaticallyImplyLeading: false,
-                toolbarHeight: ChatViewStyle.appBarHeight(context),
-                title: Padding(
-                  padding: ChatViewStyle.paddingLeading(context),
-                  child: Row(
-                    children: [
-                      _buildLeading(context),
-                      Expanded(
-                        child: ChatAppBarTitle(
-                          selectedEvents: controller.selectedEvents,
-                          room: controller.room,
-                          isArchived: controller.isArchived,
-                          sendController: controller.sendController,
-                          connectivityResultStream: controller
-                              .networkConnectionService
-                              .connectivity
-                              .onConnectivityChanged,
-                          actions: _appBarActions(context),
-                          onPushDetails: controller.onPushDetails,
-                          roomName: controller.roomName,
-                          cachedPresenceNotifier:
-                              controller.cachedPresenceNotifier,
-                          cachedPresenceStreamController:
-                              controller.cachedPresenceStreamController,
+                appBar: AppBar(
+                  backgroundColor: controller.responsive.isMobile(context)
+                      ? LinagoraSysColors.material().surface
+                      : LinagoraSysColors.material().onPrimary,
+                  automaticallyImplyLeading: false,
+                  toolbarHeight: ChatViewStyle.appBarHeight(context),
+                  title: Padding(
+                    padding: ChatViewStyle.paddingLeading(context),
+                    child: Row(
+                      children: [
+                        _buildLeading(context),
+                        Expanded(
+                          child: ChatAppBarTitle(
+                            selectedEvents: controller.selectedEvents,
+                            room: controller.room,
+                            isArchived: controller.isArchived,
+                            sendController: controller.sendController,
+                            connectivityResultStream: controller
+                                .networkConnectionService
+                                .connectivity
+                                .onConnectivityChanged,
+                            actions: _appBarActions(context),
+                            onPushDetails: controller.onPushDetails,
+                            roomName: controller.roomName,
+                            cachedPresenceNotifier:
+                                controller.cachedPresenceNotifier,
+                            cachedPresenceStreamController:
+                                controller.cachedPresenceStreamController,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  actions: [
+                    if (!controller.selectMode)
+                      SupportMenu(
+                        token: Matrix.of(context).client.accessToken,
+                        area: 'messaging',
+                        localFallback: true,
+                      ),
+                    if (!controller.selectMode)
+                      Padding(
+                        padding: ChatViewStyle.paddingTrailing(context),
+                        child: Row(
+                          children: [
+                            IconButton(
+                              hoverColor: Colors.transparent,
+                              splashColor: Colors.transparent,
+                              highlightColor: Colors.transparent,
+                              onPressed: controller.toggleSearch,
+                              icon: const Icon(Icons.search),
+                            ),
+                            ChatVideoCallButton(controller),
+                            if (controller.hasActionAppBarMenu)
+                              Builder(
+                                builder: (context) => TwakeIconButton(
+                                  icon: Icons.more_vert,
+                                  tooltip: L10n.of(context)!.more,
+                                  onTapDown: (tapDownDetails) =>
+                                      controller.handleAppbarMenuAction(
+                                        context,
+                                        tapDownDetails,
+                                      ),
+                                  preferBelow: false,
+                                ),
+                              ),
+                          ],
                         ),
                       ),
-                    ],
+                  ],
+                  bottom: PreferredSize(
+                    preferredSize: const Size(double.infinity, 1),
+                    child: Container(
+                      color: LinagoraStateLayer(
+                        LinagoraSysColors.material().surfaceTint,
+                      ).opacityLayer1,
+                      height: 1,
+                    ),
                   ),
                 ),
-                actions: [
-                  if (!controller.selectMode)
-                    SupportMenu(
-                      token: Matrix.of(context).client.accessToken,
-                      area: 'messaging',
-                      localFallback: true,
-                    ),
-                  if (!controller.selectMode)
-                    Padding(
-                      padding: ChatViewStyle.paddingTrailing(context),
-                      child: Row(
-                        children: [
-                          IconButton(
-                            hoverColor: Colors.transparent,
-                            splashColor: Colors.transparent,
-                            highlightColor: Colors.transparent,
-                            onPressed: controller.toggleSearch,
-                            icon: const Icon(Icons.search),
-                          ),
-                          ChatVideoCallButton(controller),
-                          if (controller.hasActionAppBarMenu)
-                            Builder(
-                              builder: (context) => TwakeIconButton(
-                                icon: Icons.more_vert,
-                                tooltip: L10n.of(context)!.more,
-                                onTapDown: (tapDownDetails) =>
-                                    controller.handleAppbarMenuAction(
-                                      context,
-                                      tapDownDetails,
-                                    ),
-                                preferBelow: false,
-                              ),
-                            ),
-                        ],
-                      ),
-                    ),
-                ],
-                bottom: PreferredSize(
-                  preferredSize: const Size(double.infinity, 1),
-                  child: Container(
-                    color: LinagoraStateLayer(
-                      LinagoraSysColors.material().surfaceTint,
-                    ).opacityLayer1,
-                    height: 1,
-                  ),
-                ),
-              ),
-              floatingActionButton: ValueListenableBuilder(
-                valueListenable: controller.showScrollDownButtonNotifier,
-                builder: (context, showScrollDownButton, _) {
-                  return ValueListenableBuilder(
-                    valueListenable: controller.replyEventNotifier,
-                    builder: (context, replyEvent, _) {
-                      if (showScrollDownButton &&
-                          controller.selectedEvents.isEmpty &&
-                          replyEvent == null) {
-                        return ValueListenableBuilder(
-                          valueListenable: controller.audioRecordStateNotifier,
-                          builder: (context, audioRecordState, _) {
-                            if (audioRecordState != AudioRecordState.initial) {
-                              return const SizedBox.shrink();
-                            }
-                            final unreadCount =
-                                controller.room?.notificationCount ?? 0;
-                            return Padding(
-                              padding: const EdgeInsets.only(bottom: 56.0),
-                              child: Stack(
-                                clipBehavior: Clip.none,
-                                alignment: Alignment.center,
-                                children: [
-                                  FloatingActionButton(
-                                    onPressed: controller.scrollDown,
-                                    mini: true,
-                                    materialTapTargetSize:
-                                        MaterialTapTargetSize.shrinkWrap,
-                                    child: const Icon(
-                                      Icons.arrow_downward_outlined,
-                                    ),
-                                  ),
-                                  if (unreadCount > 0)
-                                    Positioned(
-                                      top: -10,
-                                      child: UnreadCountBadge(
-                                        count: unreadCount,
-                                        backgroundColor: Theme.of(
-                                          context,
-                                        ).colorScheme.primary,
+                floatingActionButton: ValueListenableBuilder(
+                  valueListenable: controller.showScrollDownButtonNotifier,
+                  builder: (context, showScrollDownButton, _) {
+                    return ValueListenableBuilder(
+                      valueListenable: controller.replyEventNotifier,
+                      builder: (context, replyEvent, _) {
+                        if (showScrollDownButton &&
+                            controller.selectedEvents.isEmpty &&
+                            replyEvent == null) {
+                          return ValueListenableBuilder(
+                            valueListenable:
+                                controller.audioRecordStateNotifier,
+                            builder: (context, audioRecordState, _) {
+                              if (audioRecordState !=
+                                  AudioRecordState.initial) {
+                                return const SizedBox.shrink();
+                              }
+                              final unreadCount =
+                                  controller.room?.notificationCount ?? 0;
+                              return Padding(
+                                padding: const EdgeInsets.only(bottom: 56.0),
+                                child: Stack(
+                                  clipBehavior: Clip.none,
+                                  alignment: Alignment.center,
+                                  children: [
+                                    FloatingActionButton(
+                                      onPressed: controller.scrollDown,
+                                      mini: true,
+                                      materialTapTargetSize:
+                                          MaterialTapTargetSize.shrinkWrap,
+                                      child: const Icon(
+                                        Icons.arrow_downward_outlined,
                                       ),
                                     ),
-                                ],
-                              ),
-                            );
-                          },
-                        );
-                      }
-                      return const SizedBox();
-                    },
-                  );
-                },
-              ),
-              body: _buildBody(),
-            );
-          },
+                                    if (unreadCount > 0)
+                                      Positioned(
+                                        top: -10,
+                                        child: UnreadCountBadge(
+                                          count: unreadCount,
+                                          backgroundColor: Theme.of(
+                                            context,
+                                          ).colorScheme.primary,
+                                        ),
+                                      ),
+                                  ],
+                                ),
+                              );
+                            },
+                          );
+                        }
+                        return const SizedBox();
+                      },
+                    );
+                  },
+                ),
+                body: _buildBody(),
+              );
+            },
+          ),
         ),
       ),
     );

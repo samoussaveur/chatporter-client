@@ -1,9 +1,11 @@
 import 'dart:async';
+import 'professional_filters.dart';
 import 'package:flutter/foundation.dart';
 import 'package:twake_chat/modules/brancardage/brancardage_api.dart';
 
 class StaffMember {
-  const StaffMember(this.id, this.displayName);
+  const StaffMember(this.id, this.displayName, [this.professionalDetails]);
+  final String? professionalDetails;
   final String id;
   final String displayName;
 }
@@ -17,6 +19,21 @@ class StaffDirectory extends ChangeNotifier {
   int _generation = 0;
   bool _disposed = false;
   String query = '';
+  String? job, service;
+  late final Future<Map<String, dynamic>> catalog = api.call(
+    'professional-catalog',
+  );
+  bool get hasCriteria => query.isNotEmpty || job != null || service != null;
+  void filterJob(String? value) {
+    job = value;
+    search(query);
+  }
+
+  void filterService(String? value) {
+    service = value;
+    search(query);
+  }
+
   int limit = 20;
   List<StaffMember> users = [];
   bool loading = false;
@@ -31,7 +48,7 @@ class StaffDirectory extends ChangeNotifier {
     users = [];
     error = null;
     limited = false;
-    loading = query.isNotEmpty;
+    loading = hasCriteria;
     notifyListeners();
     if (!loading) return;
     final term = query;
@@ -40,14 +57,25 @@ class StaffDirectory extends ChangeNotifier {
 
   Future<void> _fetch(String term, int generation) async {
     try {
-      final params = Uri(queryParameters: {'q': term, 'limit': '$limit'}).query;
+      final params = Uri(
+        queryParameters: {
+          'q': term,
+          'limit': '$limit',
+          if (job != null) 'job': job!,
+          if (service != null) 'service': service!,
+        },
+      ).query;
       final response = await api.call('directory?$params');
       if (_disposed || generation != _generation) return;
       users = (response['results'] as List).map((value) {
         final data = value as Map<String, dynamic>;
         final id = data['user_id'] as String;
         final name = data['display_name'] as String?;
-        return StaffMember(id, name?.trim().isNotEmpty == true ? name! : id);
+        return StaffMember(
+          id,
+          name?.trim().isNotEmpty == true ? name! : id,
+          professionalLine(data['professional_profile']),
+        );
       }).toList();
       limited = response['limited'] == true;
     } catch (failure) {

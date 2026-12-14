@@ -276,7 +276,7 @@ class _BrancardagePageState extends State<BrancardagePage> {
   }
 
   Future<void> _select(String? id) async {
-    if (_busy) return;
+    if (_busy || id == _selected) return;
     if (_message.text.isNotEmpty && id != _selected) {
       final discard = await showDialog<bool>(
         context: context,
@@ -893,6 +893,11 @@ class _BrancardagePageState extends State<BrancardagePage> {
               runSpacing: 4,
               crossAxisAlignment: WrapCrossAlignment.center,
               children: [
+                IconButton(
+                  tooltip: 'Actualiser les demandes',
+                  onPressed: _busy ? null : _refresh,
+                  icon: const Icon(Icons.refresh),
+                ),
                 if (!_showsArchives && !_loading && _resultCount != null)
                   Text(
                     '$_resultCount demande${_resultCount == 1 ? '' : 's'}',
@@ -1254,89 +1259,101 @@ class _BrancardagePageState extends State<BrancardagePage> {
     );
   }
 
+  Widget _compactDetail(BuildContext context) {
+    final detail = _request();
+    if (MediaQuery.disableAnimationsOf(context)) return detail;
+    return TweenAnimationBuilder<double>(
+      key: ValueKey(_selected),
+      tween: Tween(begin: 0, end: 1),
+      duration: const Duration(milliseconds: 180),
+      curve: Curves.easeOut,
+      child: detail,
+      builder: (context, opacity, child) =>
+          Opacity(opacity: opacity, child: child),
+    );
+  }
+
   @override
   Widget build(BuildContext context) => LayoutBuilder(
     builder: (context, constraints) {
       final wide = constraints.maxWidth >= 900;
-      return Scaffold(
-        appBar: AppBar(
-          title: const Text('Brancardage'),
-          leading: BackButton(
-            onPressed: () {
-              if (!wide && _selected != null) {
-                _select(null);
-              } else {
-                if (Navigator.of(context).canPop()) {
-                  Navigator.of(context).pop();
+      final showDetail = !wide && _selected != null;
+      return PopScope(
+        canPop: !showDetail,
+        onPopInvokedWithResult: (didPop, _) {
+          if (!didPop && showDetail) _select(null);
+        },
+        child: Scaffold(
+          appBar: AppBar(
+            title: Text(showDetail ? 'Détail de la demande' : 'Brancardage'),
+            leading: BackButton(
+              onPressed: () {
+                if (!wide && _selected != null) {
+                  _select(null);
                 } else {
-                  widget.onReturnToMessaging();
+                  if (Navigator.of(context).canPop()) {
+                    Navigator.of(context).pop();
+                  } else {
+                    widget.onReturnToMessaging();
+                  }
                 }
-              }
-            },
-          ),
-          actions: [
-            SupportMenu(
-              token: _api?.token,
-              area: 'transport',
-              overflow: constraints.maxWidth < 420,
-              onRefresh: constraints.maxWidth < 420 && !_busy
-                  ? () => _refresh()
-                  : null,
+              },
             ),
-            if (constraints.maxWidth >= 420)
-              IconButton(
-                tooltip: 'Actualiser',
-                onPressed: _busy ? null : () => _refresh(),
-                icon: const Icon(Icons.refresh),
+            actions: [
+              SupportMenu(
+                token: _api?.token,
+                area: 'transport',
+                overflow: constraints.maxWidth < 420,
               ),
-            Padding(
-              padding: const EdgeInsets.only(right: 12),
-              child: constraints.maxWidth < 420
-                  ? IconButton.filled(
-                      tooltip: 'Nouvelle demande',
-                      onPressed: _busy || _me == null ? null : _create,
-                      icon: const Icon(Icons.add),
-                    )
-                  : FilledButton.icon(
-                      onPressed: _busy || _me == null ? null : _create,
-                      icon: const Icon(Icons.add),
-                      label: const Text('Nouvelle demande'),
-                    ),
-            ),
-          ],
-        ),
-        body: SafeArea(
-          child: Column(
-            children: [
-              if (_error != null)
-                MaterialBanner(
-                  content: Text(_error!),
-                  actions: [
-                    TextButton(
-                      onPressed: () => _refresh(),
-                      child: const Text('Réessayer'),
-                    ),
-                  ],
-                ),
-              if (wide || _selected == null)
-                Align(
-                  alignment: AlignmentDirectional.centerStart,
-                  child: _scopeControls(compact: !wide),
-                ),
-              Expanded(
-                child: wide
-                    ? Row(
-                        children: [
-                          SizedBox(width: 380, child: _list(compact: false)),
-                          const VerticalDivider(width: 1),
-                          Expanded(child: _request()),
-                        ],
+              Padding(
+                padding: const EdgeInsets.only(right: 12),
+                child: constraints.maxWidth < 420
+                    ? IconButton.filled(
+                        tooltip: 'Nouvelle demande',
+                        onPressed: _busy || _me == null ? null : _create,
+                        icon: const Icon(Icons.add),
                       )
-                    : _selected == null
-                    ? _list(compact: true)
-                    : _request(),
+                    : FilledButton.icon(
+                        onPressed: _busy || _me == null ? null : _create,
+                        icon: const Icon(Icons.add),
+                        label: const Text('Nouvelle demande'),
+                      ),
               ),
             ],
+          ),
+          body: SafeArea(
+            child: Column(
+              children: [
+                if (_error != null)
+                  MaterialBanner(
+                    content: Text(_error!),
+                    actions: [
+                      TextButton(
+                        onPressed: () => _refresh(),
+                        child: const Text('Réessayer'),
+                      ),
+                    ],
+                  ),
+                if (wide || _selected == null)
+                  Align(
+                    alignment: AlignmentDirectional.centerStart,
+                    child: _scopeControls(compact: !wide),
+                  ),
+                Expanded(
+                  child: wide
+                      ? Row(
+                          children: [
+                            SizedBox(width: 380, child: _list(compact: false)),
+                            const VerticalDivider(width: 1),
+                            Expanded(child: _request()),
+                          ],
+                        )
+                      : _selected == null
+                      ? _list(compact: true)
+                      : _compactDetail(context),
+                ),
+              ],
+            ),
           ),
         ),
       );

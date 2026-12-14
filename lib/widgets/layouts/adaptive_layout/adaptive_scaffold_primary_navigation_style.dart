@@ -13,18 +13,18 @@ class AdaptiveScaffoldPrimaryNavigationStyle {
   static TextStyle? labelTextStyle(BuildContext context) {
     return Theme.of(context).textTheme.labelMedium?.copyWith(
       color: Theme.of(context).colorScheme.onSurface,
-      overflow: TextOverflow.ellipsis,
+      overflow: TextOverflow.clip,
     );
   }
 
   static TextStyle? selectedLabelTextStyle(BuildContext context) {
     return Theme.of(context).textTheme.labelMedium?.copyWith(
       color: LinagoraSysColors.material().primary,
-      overflow: TextOverflow.ellipsis,
+      overflow: TextOverflow.clip,
     );
   }
 
-  static const double primaryNavigationWidth = 80;
+  static const double primaryNavigationWidth = 112;
   static const double avatarSize = 56;
   static const double dividerSize = 2;
 

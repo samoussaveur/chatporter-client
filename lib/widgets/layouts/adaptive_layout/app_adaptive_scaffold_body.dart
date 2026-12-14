@@ -7,7 +7,6 @@ import 'package:twake_chat/event/twake_inapp_event_types.dart';
 import 'package:twake_chat/presentation/enum/settings/settings_action_enum.dart';
 import 'package:twake_chat/presentation/mixins/connect_page_mixin.dart';
 import 'package:twake_chat/utils/extension/build_context_extension.dart';
-import 'package:twake_chat/utils/platform_infos.dart';
 import 'package:twake_chat/utils/responsive/responsive_utils.dart';
 import 'package:twake_chat/widgets/layouts/adaptive_layout/app_adaptive_scaffold_body_view.dart';
 import 'package:twake_chat/widgets/layouts/agruments/app_adaptive_scaffold_body_args.dart';
@@ -70,6 +69,7 @@ class AppAdaptiveScaffoldBodyController extends State<AppAdaptiveScaffoldBody>
       const BrancardageRoute().push(context);
       return;
     }
+    if (activeNavigationBarNotifier.value == destinationType) return;
     activeNavigationBarNotifier.value = destinationType;
     pageController.jumpToPage(index);
     clearNavigatorScreen();
@@ -109,10 +109,8 @@ class AppAdaptiveScaffoldBodyController extends State<AppAdaptiveScaffoldBody>
     pageController.jumpToPage(activeNavigationBarNotifier.value.index);
   }
 
-  void _onPopInvoked(_) {
-    if (!PlatformInfos.isAndroid) {
-      return;
-    }
+  void _onPopInvoked(bool didPop) {
+    if (didPop) return;
     final inChatList =
         activeNavigationBarNotifier.value == AdaptiveDestinationEnum.rooms;
     if (inChatList) {

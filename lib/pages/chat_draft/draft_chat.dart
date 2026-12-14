@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:collection/collection.dart';
 import 'package:dartz/dartz.dart' hide State;
 import 'package:desktop_drop/desktop_drop.dart';
+import 'package:go_router/go_router.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:twake_chat/app_state/failure.dart';
 import 'package:twake_chat/app_state/success.dart';
@@ -656,6 +657,42 @@ class DraftChatController extends ConsumerState<DraftChat>
           },
         );
         break;
+    }
+  }
+
+  bool _confirmingDraftExit = false;
+
+  bool get blocksDraftExit =>
+      isSendingNotifier.value || sendController.text.isNotEmpty;
+
+  Future<void> closeDraft() async {
+    if (isSendingNotifier.value || _confirmingDraftExit) return;
+    if (sendController.text.isNotEmpty) {
+      _confirmingDraftExit = true;
+      final discard = await showDialog<bool>(
+        context: context,
+        builder: (context) => AlertDialog(
+          title: const Text('Quitter la nouvelle discussion ?'),
+          content: const Text('Le message saisi sera perdu.'),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context, false),
+              child: const Text('Continuer la saisie'),
+            ),
+            TextButton(
+              onPressed: () => Navigator.pop(context, true),
+              child: const Text('Abandonner le message'),
+            ),
+          ],
+        ),
+      );
+      _confirmingDraftExit = false;
+      if (!mounted || discard != true) return;
+    }
+    if (context.canPop()) {
+      context.pop();
+    } else {
+      const RoomsRoute().go(context);
     }
   }
 

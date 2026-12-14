@@ -471,6 +471,12 @@ class _SupportAdminPageState extends State<SupportAdminPage> {
                   icon: const Icon(Icons.hub_outlined),
                   tooltip: 'Incidents',
                 ),
+              if (wide && _showDetail)
+                IconButton(
+                  onPressed: () => setState(() => _showDetail = false),
+                  tooltip: 'Fermer le détail du ticket',
+                  icon: const Icon(Icons.close),
+                ),
               if (!_accessDenied)
                 IconButton(
                   onPressed: _busy

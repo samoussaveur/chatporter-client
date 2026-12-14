@@ -87,6 +87,14 @@ void main() {
       await tap(find.byTooltip('Retirer la destination 2'));
       expect(find.widgetWithText(TextField, 'Destination 3 *'), findsNothing);
       await tap(find.text('Vérifier avant de valider'));
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(find.text('Nouvelle demande'), findsOneWidget);
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(find.text('Quitter la demande ?'), findsOneWidget);
+      await tap(find.text('Continuer la saisie'));
+      await tap(find.text('Vérifier avant de valider'));
       final recap = find.textContaining('Destination 2 : Réception fictive');
       expect(recap, findsOneWidget);
       expect(find.textContaining('Destination à retirer'), findsNothing);

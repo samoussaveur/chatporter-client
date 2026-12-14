@@ -1,3 +1,4 @@
+import 'package:twake_chat/modules/directory/staff_directory_page.dart';
 import 'package:twake_chat/di/global/get_it_initializer.dart';
 import 'package:twake_chat/domain/model/extensions/homeserver_summary_extensions.dart';
 import 'package:twake_chat/presentation/mixins/address_book_mixin.dart';
@@ -35,6 +36,7 @@ class ContactsTabController extends ConsumerState<ContactsTab>
         AddressBooksMixin,
         WidgetsBindingObserver,
         AutomaticKeepAliveClientMixin {
+  final staffDirectorySession = StaffDirectorySession();
   final responsive = getIt.get<ResponsiveUtils>();
 
   Client get client => Matrix.of(context).client;
