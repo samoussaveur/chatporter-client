@@ -13,6 +13,7 @@ import 'package:twake_chat/widgets/profile_bottom_sheet.dart';
 import 'package:uuid/uuid.dart';
 import 'package:universal_html/html.dart' as html;
 import 'request_filters.dart';
+import 'mission_view.dart';
 import 'request_refresh.dart';
 import 'archive_list.dart';
 import 'brancardage_api.dart';
@@ -49,24 +50,6 @@ TransportRequestType? _requestType(Map<String, dynamic> data) =>
     TransportRequestType.values
         .where((type) => type.code == data['request_type'])
         .firstOrNull;
-
-IconData _requestIcon(TransportRequestType? type) => switch (type) {
-  TransportRequestType.patientTransfer => Icons.bed_outlined,
-  TransportRequestType.specimen => Icons.science_outlined,
-  TransportRequestType.equipment => Icons.medical_services_outlined,
-  TransportRequestType.transferAssistance => Icons.volunteer_activism_outlined,
-  null => Icons.assignment_outlined,
-};
-
-List<String> _requestDestinations(Map<String, dynamic> data) => [
-  if (data['destination'] is String &&
-      (data['destination'] as String).isNotEmpty)
-    data['destination'] as String,
-  if (data['additional_destinations'] case final List<dynamic> destinations)
-    for (final destination in destinations)
-      if (destination case {'name': final String name} when name.isNotEmpty)
-        name,
-];
 
 String _requestTitle(Map<String, dynamic> data) {
   final patient = "${data['last_name'] ?? ''} ${data['first_name'] ?? ''}"
@@ -521,28 +504,17 @@ class _BrancardagePageState extends State<BrancardagePage> {
   );
   Widget _requestTile(Map<String, dynamic> r) {
     final d = r['data'] as Map<String, dynamic>;
-    final destinations = _requestDestinations(d);
-    final status = r['assignment']['status'];
-    final destination = destinations.firstOrNull ?? 'Destination à préciser';
-    final extra = destinations.length - 1;
-    final assignee = r['assignee_name'] as String?;
-    final stateLabel = [
-      _states[status] ?? status,
-      if (!_personal && assignee != null) assignee,
-    ].join(' · ');
-    final destinationsLabel = extra > 0
-        ? '$destination +$extra destination${extra == 1 ? '' : 's'}'
-        : destination;
-    return ListTile(
+    final status = r['assignment']['status'] as String;
+    final type = _requestType(d);
+    final singleState = _personal ? _chosenStates.singleOrNull : _status;
+    return MissionTile(
+      data: d,
+      reference: (r['reference'] ?? r['id']).toString(),
+      type: type,
+      iconColor: _colors[status],
       selected: r['id'] == _selected,
-      leading: Icon(
-        _requestIcon(_requestType(d)),
-        color: _colors[r['assignment']['status']],
-      ),
-      title: Text('${r['reference'] ?? r['id']} · ${_requestTitle(d)}'),
-      subtitle: Text('${d['origin']} → $destinationsLabel\n$stateLabel'),
-      isThreeLine: true,
-      trailing: const Icon(Icons.chevron_right),
+      status: singleState == status ? null : _states[status] ?? status,
+      assignee: _personal ? null : r['assignee_name'] as String?,
       onTap: () => _select(r['id'] as String),
     );
   }
@@ -1055,7 +1027,6 @@ class _BrancardagePageState extends State<BrancardagePage> {
     final d = r['data'] as Map<String, dynamic>;
     final a = r['assignment'];
     final status = a['status'] as String;
-    final destinations = _requestDestinations(d);
     final own = a['assignee'] == _me?['id'];
     final manage = _me?['manage'] == true;
     final regulate = _me?['regulate'] == true;
@@ -1101,37 +1072,7 @@ class _BrancardagePageState extends State<BrancardagePage> {
             knownName: creatorName,
           ),
         const SizedBox(height: 16),
-        Text('Départ : ${d['origin']}'),
-        if (destinations.length < 2)
-          Text('Destination : ${destinations.firstOrNull ?? 'À préciser'}')
-        else
-          for (final (index, name) in destinations.indexed)
-            Text('Destination ${index + 1} : $name'),
-        if (d['request_type'] != 'specimen' && d['request_type'] != 'equipment')
-          Text(
-            'Sexe : ${d['sex']} • Mode : ${d['mode'] == 'a_determiner' ? 'À déterminer' : d['mode']}\nOxygène : ${d['oxygen'] == true ? 'Oui — ${d['oxygen_setting']}' : 'Non'}\nPerfusé : ${d['perfused'] == true ? 'Oui' : 'Non'}',
-          )
-        else if (d['sex']?.toString().isNotEmpty == true)
-          Text('Sexe : ${d['sex']}'),
-        for (final entry in {
-          'birth_date': 'Naissance',
-          'used_name': 'Nom d’usage',
-          'ipp': 'IPP',
-          'ins': 'INS',
-          'protocol': 'Protocole',
-          'practitioner': 'Praticien responsable',
-        }.entries)
-          if (d[entry.key] != null && d[entry.key].toString().isNotEmpty)
-            Text('${entry.value} : ${d[entry.key]}'),
-        if (d['timing'] == 'immediate') const Text('Transport immédiat'),
-        if (d['timing'] == 'scheduled')
-          Text(
-            'Rendez-vous : ${d['appointment_date']} à ${d['appointment_time']} (à destination)',
-          ),
-        if (d['equipment'].toString().isNotEmpty)
-          Text('Équipement : ${d['equipment']}'),
-        if (d['notes'].toString().isNotEmpty)
-          Text('Informations : ${d['notes']}'),
+        MissionDetails(data: d, type: _requestType(d)),
         if (a['reason'] != null)
           Text('Motif de clôture : ${_reasons[a['reason']] ?? a['reason']}'),
         const SizedBox(height: 16),

@@ -7,6 +7,14 @@ import 'package:uuid/uuid.dart';
 import 'brancardage_api.dart';
 import 'transport_locations.dart';
 
+const transportModeLabels = {
+  'marche': 'Marche',
+  'fauteuil': 'Fauteuil',
+  'a_determiner': 'À déterminer',
+  'brancard': 'Brancard',
+  'lit': 'Lit',
+};
+
 enum TransportRequestType {
   patientTransfer('patient_transfer', 'Transfert inter-service', true),
   specimen('specimen', 'Transport de prélèvement', false),
@@ -570,13 +578,12 @@ class CreateTransportRequestState extends State<CreateTransportRequest> {
                       ),
                     ],
                     if (widget.requestType.involvesPatient) ...[
-                      _choice('Mode de transport *', _mode, {
-                        'marche': 'Marche',
-                        'fauteuil': 'Fauteuil',
-                        'a_determiner': 'À déterminer',
-                        'brancard': 'Brancard',
-                        'lit': 'Lit',
-                      }, (v) => setState(() => _mode = v)),
+                      _choice(
+                        'Mode de transport *',
+                        _mode,
+                        transportModeLabels,
+                        (v) => setState(() => _mode = v),
+                      ),
                       _section('3 · Conditions de transport'),
                       _choice(
                         'Oxygène *',
